@@ -1,0 +1,144 @@
+<div id="m43-sim-viz">
+  <style>
+    #m43-sim-viz { display: grid; gap: calc(var(--font-size-base) * 1); color: var(--foreground); }
+    #m43-sim-viz .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #m43-sim-viz .chart-wrap { min-height: 330px; }
+    #m43-sim-viz svg { width: 100%; height: 330px; display: block; overflow: visible; }
+    #m43-sim-viz .axis { stroke: var(--border); stroke-width: 1; }
+    #m43-sim-viz .grid-line { stroke: var(--border); stroke-width: 1; opacity: .55; }
+    #m43-sim-viz .bar { fill: var(--viz-series-1); }
+    #m43-sim-viz .bar-muted { fill: var(--viz-series-2); }
+    #m43-sim-viz .axis-label { fill: var(--muted-foreground); font-size: 12px; }
+    #m43-sim-viz .value-label { fill: var(--foreground); font-size: 12px; font-weight: 500; }
+    #m43-sim-viz .member-label { fill: var(--foreground); font-size: 13px; }
+    #m43-sim-viz .detail { min-height: calc(var(--font-size-base) * 1.5); color: var(--muted-foreground); }
+    @media (max-width: 560px) {
+      #m43-sim-viz .summary { grid-template-columns: 1fr; }
+      #m43-sim-viz svg { height: 300px; }
+    }
+  </style>
+
+  <div>
+    <h1>Kết quả giả lập 5 job</h1>
+    <p class="text-muted">80 frame · 3.619 ground-truth cuboid · seed 43</p>
+  </div>
+
+  <div class="viz-grid summary">
+    <div class="card viz-stat">
+      <span class="text-muted">Precision tổng</span>
+      <span class="viz-stat-value tabular-nums">95,46%</span>
+      <span class="text-small text-muted">147 false positive</span>
+    </div>
+    <div class="card viz-stat">
+      <span class="text-muted">Recall tổng</span>
+      <span class="viz-stat-value tabular-nums">85,36%</span>
+      <span class="text-small text-muted">530 false negative</span>
+    </div>
+    <div class="card viz-stat">
+      <span class="text-muted">Sai số tâm</span>
+      <span class="viz-stat-value tabular-nums">0,515 m</span>
+      <span class="text-small text-muted">trung bình trên 3.089 match</span>
+    </div>
+  </div>
+
+  <div class="viz-controls">
+    <label class="form-label" for="m43-metric">Chỉ số
+      <select id="m43-metric" class="form-select">
+        <option value="precision">Precision</option>
+        <option value="recall">Recall</option>
+        <option value="center">Sai số tâm</option>
+        <option value="yaw">Sai số yaw</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="chart-wrap">
+    <svg id="m43-chart" viewBox="0 0 920 330" role="img" aria-labelledby="m43-chart-title m43-chart-desc">
+      <title id="m43-chart-title">So sánh kết quả năm thành viên</title>
+      <desc id="m43-chart-desc">Biểu đồ cột thay đổi theo chỉ số được chọn.</desc>
+    </svg>
+  </div>
+  <p id="m43-detail" class="detail" aria-live="polite"></p>
+
+  <script>
+    (() => {
+      const root = document.getElementById('m43-sim-viz');
+      const svg = root.querySelector('#m43-chart');
+      const select = root.querySelector('#m43-metric');
+      const detail = root.querySelector('#m43-detail');
+      const ns = 'http://www.w3.org/2000/svg';
+      const rows = [
+        {member:'TV1', precision:98.55, recall:93.66, center:0.293, yaw:0.058},
+        {member:'TV2', precision:96.53, recall:88.02, center:0.393, yaw:0.081},
+        {member:'TV3', precision:95.24, recall:85.64, center:0.519, yaw:0.098},
+        {member:'TV4', precision:95.48, recall:81.97, center:0.642, yaw:0.132},
+        {member:'TV5', precision:91.04, recall:77.42, center:0.786, yaw:0.189}
+      ];
+      const specs = {
+        precision:{label:'Precision', max:100, ticks:[0,25,50,75,100], suffix:'%', lower:false},
+        recall:{label:'Recall', max:100, ticks:[0,25,50,75,100], suffix:'%', lower:false},
+        center:{label:'Sai số tâm', max:0.9, ticks:[0,0.3,0.6,0.9], suffix:' m', lower:true},
+        yaw:{label:'Sai số yaw', max:0.21, ticks:[0,0.07,0.14,0.21], suffix:' rad', lower:true}
+      };
+
+      function node(name, attrs, text) {
+        const element = document.createElementNS(ns, name);
+        Object.entries(attrs || {}).forEach(([key, value]) => element.setAttribute(key, String(value)));
+        if (text !== undefined) element.textContent = text;
+        return element;
+      }
+
+      function format(value, spec) {
+        const digits = spec.suffix === '%' ? 2 : 3;
+        return value.toFixed(digits).replace('.', ',') + spec.suffix;
+      }
+
+      function render(metric) {
+        const spec = specs[metric];
+        while (svg.lastChild && !['title','desc'].includes(svg.lastChild.tagName)) svg.removeChild(svg.lastChild);
+        const left = 72, right = 28, top = 22, bottom = 48;
+        const width = 920 - left - right, height = 330 - top - bottom;
+        spec.ticks.forEach(tick => {
+          const y = top + height - (tick / spec.max) * height;
+          svg.appendChild(node('line', {x1:left, y1:y, x2:left+width, y2:y, class:'grid-line'}));
+          svg.appendChild(node('text', {x:left-12, y:y+4, 'text-anchor':'end', class:'axis-label'}, format(tick, spec)));
+        });
+        svg.appendChild(node('line', {x1:left, y1:top+height, x2:left+width, y2:top+height, class:'axis'}));
+        const slot = width / rows.length;
+        rows.forEach((row, index) => {
+          const value = row[metric];
+          const barHeight = (value / spec.max) * height;
+          const x = left + index * slot + slot * 0.22;
+          const y = top + height - barHeight;
+          const rect = node('rect', {
+            x, y, width:slot*0.56, height:barHeight,
+            rx:4, class:index === 0 ? 'bar' : 'bar-muted',
+            role:'button', 'aria-label':`${row.member}: ${format(value, spec)}`
+          });
+          rect.addEventListener('click', () => {
+            detail.textContent = `${row.member} · ${spec.label}: ${format(value, spec)}${spec.lower ? ' · thấp hơn là tốt hơn' : ' · cao hơn là tốt hơn'}`;
+          });
+          svg.appendChild(rect);
+          svg.appendChild(node('text', {x:x+slot*0.28, y:Math.max(top+12,y-8), 'text-anchor':'middle', class:'value-label'}, format(value,spec)));
+          svg.appendChild(node('text', {x:x+slot*0.28, y:top+height+28, 'text-anchor':'middle', class:'member-label'}, row.member));
+        });
+        detail.textContent = `${spec.label} · ${spec.lower ? 'thấp hơn là tốt hơn' : 'cao hơn là tốt hơn'} · chọn một cột để xem chi tiết`;
+        const saved = {metric};
+        if (window.openai && window.openai.setWidgetState) {
+          window.openai.setWidgetState({modelContent:saved, privateContent:saved}).catch(() => {});
+        }
+      }
+
+      const savedMetric = window.openai && window.openai.widgetState && window.openai.widgetState.modelContent
+        ? window.openai.widgetState.modelContent.metric : null;
+      if (savedMetric && specs[savedMetric]) select.value = savedMetric;
+      select.addEventListener('change', () => render(select.value));
+      window.addEventListener('openai:set_globals', event => {
+        const metric = event.detail && event.detail.globals && event.detail.globals.widgetState && event.detail.globals.widgetState.modelContent
+          ? event.detail.globals.widgetState.modelContent.metric : null;
+        if (metric && specs[metric]) { select.value = metric; render(metric); }
+      });
+      render(select.value);
+    })();
+  </script>
+</div>

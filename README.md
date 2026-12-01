@@ -152,3 +152,4 @@ Quy trình tạo dữ liệu giả lập năm job nằm trong
 - [nuScenes tutorial](https://www.nuscenes.org/tutorials/nuscenes_tutorial.html)
 - [nuScenes schema](https://www.nuscenes.org/nuscenes?sceneId=scene-0001&frame=0)
 - [nuScenes devkit](https://github.com/nutonomy/nuscenes-devkit)
+

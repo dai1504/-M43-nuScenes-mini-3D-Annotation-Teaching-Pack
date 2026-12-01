@@ -1,0 +1,10 @@
+{
+  "dataroot": "data/nuscenes",
+  "version": "v1.0-mini",
+  "output": "pack",
+  "scene_names": [],
+  "max_samples": 80,
+  "seed": 43,
+  "asset_mode": "symlink"
+}
+
