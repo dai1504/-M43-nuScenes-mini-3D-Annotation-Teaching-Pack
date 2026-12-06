@@ -8,22 +8,28 @@
       "label_file": "labels/4715a5f3c892095a47d3b09eea6dd3b9.json",
       "cameras": [
         {
-          "channel": "CAM_FRONT"
+          "channel": "CAM_FRONT",
+          "file": "cameras/CAM_FRONT/0000_4715a5f3c892095a47d3b09eea6dd3b9.svg"
         },
         {
-          "channel": "CAM_FRONT_RIGHT"
+          "channel": "CAM_FRONT_RIGHT",
+          "file": "cameras/CAM_FRONT_RIGHT/0000_4715a5f3c892095a47d3b09eea6dd3b9.svg"
         },
         {
-          "channel": "CAM_BACK_RIGHT"
+          "channel": "CAM_BACK_RIGHT",
+          "file": "cameras/CAM_BACK_RIGHT/0000_4715a5f3c892095a47d3b09eea6dd3b9.svg"
         },
         {
-          "channel": "CAM_BACK"
+          "channel": "CAM_BACK",
+          "file": "cameras/CAM_BACK/0000_4715a5f3c892095a47d3b09eea6dd3b9.svg"
         },
         {
-          "channel": "CAM_BACK_LEFT"
+          "channel": "CAM_BACK_LEFT",
+          "file": "cameras/CAM_BACK_LEFT/0000_4715a5f3c892095a47d3b09eea6dd3b9.svg"
         },
         {
-          "channel": "CAM_FRONT_LEFT"
+          "channel": "CAM_FRONT_LEFT",
+          "file": "cameras/CAM_FRONT_LEFT/0000_4715a5f3c892095a47d3b09eea6dd3b9.svg"
         }
       ]
     },
@@ -34,22 +40,28 @@
       "label_file": "labels/4e7e1f5f6e4f56d76e77ee8ad3e2a7ea.json",
       "cameras": [
         {
-          "channel": "CAM_FRONT"
+          "channel": "CAM_FRONT",
+          "file": "cameras/CAM_FRONT/0001_4e7e1f5f6e4f56d76e77ee8ad3e2a7ea.svg"
         },
         {
-          "channel": "CAM_FRONT_RIGHT"
+          "channel": "CAM_FRONT_RIGHT",
+          "file": "cameras/CAM_FRONT_RIGHT/0001_4e7e1f5f6e4f56d76e77ee8ad3e2a7ea.svg"
         },
         {
-          "channel": "CAM_BACK_RIGHT"
+          "channel": "CAM_BACK_RIGHT",
+          "file": "cameras/CAM_BACK_RIGHT/0001_4e7e1f5f6e4f56d76e77ee8ad3e2a7ea.svg"
         },
         {
-          "channel": "CAM_BACK"
+          "channel": "CAM_BACK",
+          "file": "cameras/CAM_BACK/0001_4e7e1f5f6e4f56d76e77ee8ad3e2a7ea.svg"
         },
         {
-          "channel": "CAM_BACK_LEFT"
+          "channel": "CAM_BACK_LEFT",
+          "file": "cameras/CAM_BACK_LEFT/0001_4e7e1f5f6e4f56d76e77ee8ad3e2a7ea.svg"
         },
         {
-          "channel": "CAM_FRONT_LEFT"
+          "channel": "CAM_FRONT_LEFT",
+          "file": "cameras/CAM_FRONT_LEFT/0001_4e7e1f5f6e4f56d76e77ee8ad3e2a7ea.svg"
         }
       ]
     },
@@ -60,22 +72,28 @@
       "label_file": "labels/bcd485e6e1ff2648e52c6787219bfdbc.json",
       "cameras": [
         {
-          "channel": "CAM_FRONT"
+          "channel": "CAM_FRONT",
+          "file": "cameras/CAM_FRONT/0002_bcd485e6e1ff2648e52c6787219bfdbc.svg"
         },
         {
-          "channel": "CAM_FRONT_RIGHT"
+          "channel": "CAM_FRONT_RIGHT",
+          "file": "cameras/CAM_FRONT_RIGHT/0002_bcd485e6e1ff2648e52c6787219bfdbc.svg"
         },
         {
-          "channel": "CAM_BACK_RIGHT"
+          "channel": "CAM_BACK_RIGHT",
+          "file": "cameras/CAM_BACK_RIGHT/0002_bcd485e6e1ff2648e52c6787219bfdbc.svg"
         },
         {
-          "channel": "CAM_BACK"
+          "channel": "CAM_BACK",
+          "file": "cameras/CAM_BACK/0002_bcd485e6e1ff2648e52c6787219bfdbc.svg"
         },
         {
-          "channel": "CAM_BACK_LEFT"
+          "channel": "CAM_BACK_LEFT",
+          "file": "cameras/CAM_BACK_LEFT/0002_bcd485e6e1ff2648e52c6787219bfdbc.svg"
         },
         {
-          "channel": "CAM_FRONT_LEFT"
+          "channel": "CAM_FRONT_LEFT",
+          "file": "cameras/CAM_FRONT_LEFT/0002_bcd485e6e1ff2648e52c6787219bfdbc.svg"
         }
       ]
     }

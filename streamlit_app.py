@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import sys
 import tempfile
+import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import altair as alt
@@ -55,6 +59,62 @@ def inspect_qa_frame(path: str, sample_token: str):
     return inspect_teacher_frame(Path(path), sample_token)
 
 
+@st.cache_data(show_spinner=False)
+def pack_zip_bytes(pack_root: str) -> bytes:
+    root = Path(pack_root)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(root.rglob("*")):
+            if path.is_file():
+                archive.write(path, path.relative_to(root.parent))
+    return buffer.getvalue()
+
+
+@st.cache_data(show_spinner=False)
+def submission_template_zip() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        manifest = json.loads((DEMO_PACK / "teacher" / "manifest.json").read_text(encoding="utf-8"))
+        for sample in manifest["samples"]:
+            payload = {
+                "sample_token": sample["sample_token"],
+                "coordinate_frame": "LIDAR_TOP",
+                "boxes": [],
+            }
+            archive.writestr(
+                f"{sample['sample_token']}.json",
+                json.dumps(payload, ensure_ascii=False, indent=2),
+            )
+        archive.writestr(
+            "README.txt",
+            "Mỗi file tương ứng một frame. Thêm cuboid vào mảng boxes và giữ nguyên sample_token.",
+        )
+    return buffer.getvalue()
+
+
+def materialize_uploaded_pack(payload: bytes) -> Path:
+    digest = hashlib.sha256(payload).hexdigest()[:16]
+    destination = DEFAULT_RUNS / "qa_uploads" / digest
+    teacher_manifest = destination / "pack" / "teacher" / "manifest.json"
+    if not teacher_manifest.exists():
+        destination.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            total_size = sum(item.file_size for item in archive.infolist())
+            if total_size > 250 * 1024 * 1024:
+                raise ValueError("Teaching Pack sau giải nén vượt quá 250 MB")
+            root = destination.resolve()
+            for item in archive.infolist():
+                target = (destination / item.filename).resolve()
+                if target != root and root not in target.parents:
+                    raise ValueError("ZIP chứa đường dẫn không an toàn")
+            archive.extractall(destination)
+        candidates = list(destination.rglob("teacher/manifest.json"))
+        if not candidates:
+            raise ValueError("Không tìm thấy teacher/manifest.json trong ZIP")
+        return candidates[0].parent
+    return teacher_manifest.parent
+
+
 def readable_size(size: int) -> str:
     if size <= 0:
         return ""
@@ -74,7 +134,7 @@ def download(path: str, label: str, mime: str, key: str) -> None:
         file_name=file_path.name,
         mime=mime,
         key=key,
-        use_container_width=True,
+        width="stretch",
     )
 
 
@@ -234,8 +294,19 @@ st.markdown(
       .qa-stat.good b {color:#6ee7b7}.qa-stat.warn b {color:#fcd34d}.qa-stat.bad b {color:#fca5a5}
       .qa-note {padding:.8rem 1rem;border-left:3px solid #22d3ee;background:rgba(34,211,238,.055);color:#9fb0c2;
         font-size:.78rem;line-height:1.55;margin:.5rem 0 1rem;}
+      .release-gate {display:grid;grid-template-columns:1.4fr .8fr;gap:1rem;padding:1.15rem 1.25rem;
+        border:1px solid rgba(52,211,153,.25);border-radius:18px;background:linear-gradient(120deg,rgba(52,211,153,.08),rgba(34,211,238,.035));margin:1rem 0;}
+      .release-gate.blocked {border-color:rgba(251,191,36,.3);background:linear-gradient(120deg,rgba(251,191,36,.08),rgba(248,113,113,.035));}
+      .release-gate span {color:#6ee7b7;font-size:.68rem;font-weight:900;letter-spacing:.13em;text-transform:uppercase;}
+      .release-gate.blocked span {color:#fcd34d}.release-gate h4 {color:#f8fafc;margin:.35rem 0 .2rem;font-size:1.08rem;}
+      .release-gate p {color:#8295a8;margin:0;font-size:.78rem;line-height:1.5}.release-score {text-align:right;align-self:center;}
+      .release-score b {display:block;color:#f8fafc;font-size:1.8rem}.release-score small {color:#71869b;font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;}
+      .team-card {padding:1rem;border-radius:16px;background:#0b1722;border:1px solid #20364a;min-height:148px;}
+      .team-card .team-id {color:#67e8f9;font-size:.64rem;font-weight:900;letter-spacing:.12em}.team-card h4 {color:#f8fafc;margin:.4rem 0 .15rem;font-size:.96rem;}
+      .team-card p {color:#7f91a8;font-size:.72rem;line-height:1.45;margin:.2rem 0 .75rem}.team-load {display:flex;justify-content:space-between;color:#cbd5e1;font-size:.72rem;}
+      .camera-kicker {color:#67e8f9;font-size:.68rem;font-weight:900;letter-spacing:.14em;text-transform:uppercase;margin-top:1.2rem;}
       code {color:#c4b5fd!important;background:#151f31!important;}
-      @media(max-width:760px){.hero{padding:26px 22px}.guide-grid,.report-grid{grid-template-columns:1fr}.hero-meta{gap:.7rem}.dataset-ribbon{grid-template-columns:repeat(2,1fr)}.score-ledger{grid-template-columns:repeat(2,1fr)}.qa-strip{grid-template-columns:repeat(2,1fr)}.role-row{grid-template-columns:64px 1fr}.role-row span{grid-column:2}}
+      @media(max-width:760px){.hero{padding:26px 22px}.guide-grid,.report-grid{grid-template-columns:1fr}.hero-meta{gap:.7rem}.dataset-ribbon{grid-template-columns:repeat(2,1fr)}.score-ledger{grid-template-columns:repeat(2,1fr)}.qa-strip{grid-template-columns:repeat(2,1fr)}.release-gate{grid-template-columns:1fr}.release-score{text-align:left}.role-row{grid-template-columns:64px 1fr}.role-row span{grid-column:2}}
     </style>
     """,
     unsafe_allow_html=True,
@@ -266,8 +337,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-convert_tab, qa_tab, evaluate_tab, usage_tab, report_tab, presentation_tab = st.tabs(
-    ["◈  Converter", "⌖  3D QA Studio", "◎  Chấm bài", "▤  Hướng dẫn", "◫  Báo cáo dự án", "▶  Thuyết trình"]
+convert_tab, qa_tab, evaluate_tab, team_tab, usage_tab, report_tab, presentation_tab = st.tabs(
+    ["◈  Converter", "⌖  3D QA Studio", "◎  Chấm bài", "◆  Team Dashboard", "▤  Hướng dẫn", "◫  Báo cáo dự án", "▶  Thuyết trình"]
 )
 
 with convert_tab:
@@ -300,6 +371,23 @@ with convert_tab:
             """,
             unsafe_allow_html=True,
         )
+        demo_left, demo_right = st.columns(2)
+        with demo_left:
+            st.download_button(
+                "Tải Teaching Pack demo",
+                pack_zip_bytes(str(DEMO_PACK)),
+                "m43-demo-teaching-pack.zip",
+                "application/zip",
+                width="stretch",
+            )
+        with demo_right:
+            st.download_button(
+                "Tải submission template",
+                submission_template_zip(),
+                "m43-submission-template.zip",
+                "application/zip",
+                width="stretch",
+            )
 
     submitted = False
     if catalog:
@@ -401,7 +489,7 @@ with convert_tab:
             submitted = st.form_submit_button(
                 "Khởi tạo Teaching Pack",
                 type="primary",
-                use_container_width=True,
+                width="stretch",
                 disabled=not profile["has_ground_truth"] or not ready_scenes,
             )
 
@@ -453,7 +541,7 @@ with convert_tab:
                 job_chart = alt.Chart(job_df).mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, color="#22d3ee").encode(
                     x=alt.X("Job:N", title=None, axis=alt.Axis(labelAngle=0)), y=alt.Y("Cuboid:Q", title=None, scale=alt.Scale(zero=True)),
                     tooltip=["Job", alt.Tooltip("Cuboid", format=",")]).properties(height=230)
-                st.altair_chart(job_chart, use_container_width=True)
+                st.altair_chart(job_chart, width="stretch")
         with chart_right:
             with st.container(border=True):
                 st.markdown('<div class="chart-card-title">Phân bố lớp annotation</div><div class="chart-card-copy">Top class trong bộ ground truth đã chuẩn hóa</div>', unsafe_allow_html=True)
@@ -461,7 +549,7 @@ with convert_tab:
                 class_chart = alt.Chart(class_df).mark_bar(cornerRadiusEnd=5, color="#8b5cf6").encode(
                     x=alt.X("Cuboid:Q", title=None), y=alt.Y("Class:N", sort="-x", title=None),
                     tooltip=["Class", alt.Tooltip("Cuboid", format=",")]).properties(height=230)
-                st.altair_chart(class_chart, use_container_width=True)
+                st.altair_chart(class_chart, width="stretch")
 
         section_header("Export center", "Tải gói đầu ra", "Student và Teacher được đóng gói riêng để tránh làm lộ đáp án.")
         first, second, third = st.columns(3)
@@ -502,26 +590,42 @@ with qa_tab:
     generated = st.session_state.get("conversion")
     verified_teacher = VERIFIED_RUN / "pack" / "teacher"
     demo_teacher = DEMO_PACK / "teacher"
-    default_qa_teacher = (
+    local_teacher = (
         Path(generated["pack_dir"]) / "teacher"
         if generated
-        else demo_teacher
-        if demo_teacher.is_dir()
-        else verified_teacher
-        if verified_teacher.is_dir()
+        else verified_teacher if verified_teacher.is_dir()
         else PROJECT_ROOT / "pack" / "teacher"
     )
-    if "qa_teacher_dir" not in st.session_state:
-        st.session_state["qa_teacher_dir"] = str(default_qa_teacher)
-    if Path(st.session_state["qa_teacher_dir"]).resolve() == demo_teacher.resolve():
-        st.caption("☁ Dữ liệu đang xem là point cloud mô phỏng, tương thích schema Teacher Pack và an toàn để trình diễn công khai.")
+    source_mode = st.radio(
+        "Nguồn dữ liệu QA",
+        ["Demo tích hợp", "Upload Teaching Pack ZIP", "Thư mục cục bộ"],
+        index=2 if generated else 0,
+        horizontal=True,
+    )
+    qa_teacher_dir = ""
     source_col, density_col = st.columns([2.1, 1])
     with source_col:
-        qa_teacher_dir = st.text_input(
-            "Nguồn Teacher Pack",
-            key="qa_teacher_dir",
-            help="Thư mục chứa manifest.json và labels/. Point cloud được đọc từ student/ cùng run.",
-        )
+        if source_mode == "Demo tích hợp":
+            qa_teacher_dir = str(demo_teacher)
+            st.caption("☁ Point cloud mô phỏng theo đúng schema Teacher Pack, an toàn để trình diễn công khai.")
+        elif source_mode == "Upload Teaching Pack ZIP":
+            uploaded_pack = st.file_uploader(
+                "Teaching Pack QA (.zip)",
+                type=["zip"],
+                help="ZIP cần chứa pack/teacher và pack/student/lidar.",
+            )
+            if uploaded_pack is not None:
+                try:
+                    qa_teacher_dir = str(materialize_uploaded_pack(uploaded_pack.getvalue()))
+                    st.success("Đã mở Teaching Pack upload")
+                except Exception as error:
+                    st.error(f"Không thể mở ZIP: {error}")
+        else:
+            qa_teacher_dir = st.text_input(
+                "Nguồn Teacher Pack",
+                str(local_teacher),
+                help="Thư mục chứa manifest.json và labels/. Point cloud được đọc từ student/ cùng run.",
+            )
     with density_col:
         point_budget = st.select_slider(
             "Mật độ hiển thị",
@@ -530,11 +634,14 @@ with qa_tab:
             format_func=lambda value: f"{value // 1000}K điểm",
         )
 
-    try:
-        qa_samples = scan_teacher_samples(qa_teacher_dir)
-    except Exception as error:
-        qa_samples = []
-        st.error(f"Không thể mở Teacher Pack: {error}")
+    qa_samples = []
+    if qa_teacher_dir:
+        try:
+            qa_samples = scan_teacher_samples(qa_teacher_dir)
+        except Exception as error:
+            st.error(f"Không thể mở Teacher Pack: {error}")
+    elif source_mode == "Upload Teaching Pack ZIP":
+        st.info("Chọn Teaching Pack ZIP để bắt đầu kiểm tra.")
 
     if qa_samples:
         token_options = [row["sample_token"] for row in qa_samples]
@@ -666,12 +773,28 @@ with qa_tab:
                 tooltip={"html": "<b>{class}</b><br/>QA: {status}<br/>Points in box: {points}"},
                 map_style=None,
             )
-            st.pydeck_chart(deck, use_container_width=True, height=610)
+            st.pydeck_chart(deck, width="stretch", height=610)
             st.markdown(
                 '<div class="qa-note"><b>Điều khiển:</b> kéo để xoay · cuộn để zoom · rê chuột lên tâm hộp để xem lớp và số điểm. '
                 'Wireframe xanh = đạt, vàng = cần xem, đỏ = lỗi hình học.</div>',
                 unsafe_allow_html=True,
             )
+
+            student_root = Path(qa_teacher_dir).parent / "student"
+            camera_files = []
+            for camera in qa["sample"].get("cameras", []):
+                camera_file = camera.get("file")
+                if camera_file and (student_root / camera_file).is_file():
+                    camera_files.append((camera.get("channel", "CAMERA"), student_root / camera_file))
+            st.markdown('<div class="camera-kicker">Six-camera sync viewer</div>', unsafe_allow_html=True)
+            st.markdown("#### Ngữ cảnh camera đồng bộ")
+            if camera_files:
+                camera_columns = st.columns(3)
+                for index, (channel, image_path) in enumerate(camera_files):
+                    with camera_columns[index % 3]:
+                        st.image(str(image_path), caption=channel, width="stretch")
+            else:
+                st.caption("Frame này chưa kèm ảnh camera. Point cloud và QA cuboid vẫn hoạt động bình thường.")
 
             qa_rows = []
             for row in qa["box_results"]:
@@ -691,7 +814,7 @@ with qa_tab:
                     }
                 )
             st.markdown("#### QA inspector · từng cuboid")
-            st.dataframe(qa_rows, use_container_width=True, hide_index=True)
+            st.dataframe(qa_rows, width="stretch", hide_index=True)
             qa_export = {
                 "sample_token": selected_token,
                 "point_count": qa["point_count"],
@@ -707,8 +830,55 @@ with qa_tab:
                 json.dumps(qa_export, ensure_ascii=False, indent=2),
                 f"qa-{selected_token}.json",
                 "application/json",
-                use_container_width=True,
+                width="stretch",
             )
+            gate_ready = qa["review_count"] == 0 and qa["failed_count"] == 0
+            gate_class = "release-gate" if gate_ready else "release-gate blocked"
+            gate_title = "Frame đủ điều kiện phát hành" if gate_ready else "Frame đang bị chặn phát hành"
+            gate_copy = (
+                "Không còn cuboid cần xem hoặc lỗi hình học. Người phụ trách QA cần xác nhận lần cuối."
+                if gate_ready
+                else f"Còn {qa['review_count']} cuboid cần xem và {qa['failed_count']} lỗi hình học."
+            )
+            st.markdown(
+                f'<div class="{gate_class}"><div><span>QA Release Gate</span><h4>{gate_title}</h4>'
+                f'<p>{gate_copy}</p></div><div class="release-score"><b>{qa["health_score"]:.0%}</b>'
+                '<small>health score</small></div></div>',
+                unsafe_allow_html=True,
+            )
+            confirmed = st.checkbox(
+                "Tôi xác nhận đã duyệt trực quan frame này",
+                disabled=not gate_ready,
+                key=f"release-confirm-{selected_token}",
+            )
+            certificate = {
+                "release_gate": "approved" if gate_ready and confirmed else "pending",
+                "sample_token": selected_token,
+                "health_score": qa["health_score"],
+                "review_count": qa["review_count"],
+                "failed_count": qa["failed_count"],
+                "confirmed_at_utc": datetime.now(timezone.utc).isoformat() if confirmed else None,
+                "project": "M43 nuScenes-mini 3D Annotation Teaching Pack",
+            }
+            release_left, release_right = st.columns(2)
+            with release_left:
+                st.download_button(
+                    "Phát hành chứng nhận QA",
+                    json.dumps(certificate, ensure_ascii=False, indent=2),
+                    f"release-{selected_token}.json",
+                    "application/json",
+                    disabled=not (gate_ready and confirmed),
+                    width="stretch",
+                )
+            with release_right:
+                st.download_button(
+                    "Tải pack đã duyệt",
+                    pack_zip_bytes(str(Path(qa_teacher_dir).parent)),
+                    f"approved-pack-{selected_token[:8]}.zip",
+                    "application/zip",
+                    disabled=not (gate_ready and confirmed),
+                    width="stretch",
+                )
 
 with evaluate_tab:
     section_header("Evaluation studio", "Chấm bài cuboid 3D", "So sánh bài nộp với Teacher Ground Truth bằng class và khoảng cách tâm cuboid.")
@@ -730,7 +900,7 @@ with evaluate_tab:
             submission = st.file_uploader("Bài nộp của sinh viên (.zip)", type=["zip"])
         with threshold_col:
             threshold = st.slider("Ngưỡng ghép tâm (m)", 0.25, 5.0, 2.0, 0.25)
-        grade = st.button("Chạy bộ chấm", type="primary", disabled=submission is None, use_container_width=True)
+        grade = st.button("Chạy bộ chấm", type="primary", disabled=submission is None, width="stretch")
     if grade:
         try:
             with tempfile.TemporaryDirectory(prefix="m43-submission-") as directory:
@@ -770,7 +940,7 @@ with evaluate_tab:
             metric_card("Sai số tâm", f"{score['center_mae_m'] or 0:.3f} m", "Center MAE", "amber")
         with d:
             metric_card("Frame đã nộp", f"{score['submitted_frame_count']}/{score['teacher_frame_count']}", f"Thiếu {score['missing_frame_count']} frame", "green")
-        st.download_button("Tải báo cáo chấm JSON", json.dumps(score, ensure_ascii=False, indent=2), "scoring-report.json", "application/json", use_container_width=True)
+        st.download_button("Tải báo cáo chấm JSON", json.dumps(score, ensure_ascii=False, indent=2), "scoring-report.json", "application/json", width="stretch")
         with st.expander("Chi tiết từng frame"):
             frame_rows = [
                 {
@@ -783,7 +953,76 @@ with evaluate_tab:
                 }
                 for row in score["per_frame"]
             ]
-            st.dataframe(frame_rows, use_container_width=True, hide_index=True)
+            st.dataframe(frame_rows, width="stretch", hide_index=True)
+
+with team_tab:
+    section_header(
+        "Annotation operations",
+        "Team Command Center",
+        "Theo dõi khối lượng, owner kỹ thuật và trạng thái review của năm thành viên trong pilot.",
+    )
+    team_rows = [
+        {"Mã": "04068", "Thành viên": "Vũ Đức Toàn", "Vai trò": "Lead · Annotation Ops", "Cuboid": 25, "Review": "Approved", "Tiến độ": 100},
+        {"Mã": "03072", "Thành viên": "Nguyễn Đại", "Vai trò": "Cloud DevOps · Web", "Cuboid": 25, "Review": "Approved", "Tiến độ": 100},
+        {"Mã": "03318", "Thành viên": "Nguyễn Thanh Sơn", "Vai trò": "Computer Vision · App", "Cuboid": 25, "Review": "Approved", "Tiến độ": 100},
+        {"Mã": "03347", "Thành viên": "Hoàng Quang Trường", "Vai trò": "Data Platform · QA", "Cuboid": 24, "Review": "Approved", "Tiến độ": 100},
+        {"Mã": "03065", "Thành viên": "Đặng Hoàng Gia", "Vai trò": "3D LiDAR · CVAT", "Cuboid": 24, "Review": "Approved", "Tiến độ": 100},
+    ]
+    total_cuboids = sum(row["Cuboid"] for row in team_rows)
+    top_a, top_b, top_c, top_d = st.columns(4)
+    with top_a:
+        metric_card("Thành viên", "5/5", "Đủ owner theo năng lực", "violet")
+    with top_b:
+        metric_card("Pilot cuboid", f"{total_cuboids}", "Đã cân bằng 5 job", "cyan")
+    with top_c:
+        metric_card("Review hoàn tất", "5/5", "Không còn job chờ", "green")
+    with top_d:
+        metric_card("Độ lệch tải", "1 cuboid", "Max 25 · Min 24", "amber")
+
+    card_columns = st.columns(5)
+    for index, member in enumerate(team_rows):
+        with card_columns[index]:
+            st.markdown(
+                f'<div class="team-card"><div class="team-id">TV{index + 1} · {member["Mã"]}</div>'
+                f'<h4>{member["Thành viên"]}</h4><p>{member["Vai trò"]}</p>'
+                f'<div class="team-load"><span>{member["Cuboid"]} cuboid</span><b>{member["Tiến độ"]}%</b></div></div>',
+                unsafe_allow_html=True,
+            )
+
+    chart_col, table_col = st.columns([1.05, 1.45])
+    team_frame = pd.DataFrame(team_rows)
+    with chart_col:
+        with st.container(border=True):
+            st.markdown("#### Cân bằng khối lượng")
+            workload_chart = (
+                alt.Chart(team_frame)
+                .mark_bar(cornerRadiusEnd=7, color="#22d3ee")
+                .encode(
+                    x=alt.X("Cuboid:Q", scale=alt.Scale(domain=[0, 28]), title=None),
+                    y=alt.Y("Thành viên:N", sort=None, title=None),
+                    tooltip=["Thành viên", "Vai trò", "Cuboid", "Review"],
+                )
+                .properties(height=285)
+            )
+            st.altair_chart(workload_chart, width="stretch")
+    with table_col:
+        with st.container(border=True):
+            st.markdown("#### Ownership và review chéo")
+            ownership_rows = [
+                {"Workstream": "Scope · rubric · release", "Owner": "Vũ Đức Toàn", "Reviewer": "Hoàng Quang Trường"},
+                {"Workstream": "Cloud · CI/CD · deployment", "Owner": "Nguyễn Đại", "Reviewer": "Nguyễn Thanh Sơn"},
+                {"Workstream": "Web app · scorer · visual QA", "Owner": "Nguyễn Thanh Sơn", "Reviewer": "Đặng Hoàng Gia"},
+                {"Workstream": "Loader · validator · data QA", "Owner": "Hoàng Quang Trường", "Reviewer": "Vũ Đức Toàn"},
+                {"Workstream": "Geometry · PCD · CVAT", "Owner": "Đặng Hoàng Gia", "Reviewer": "Nguyễn Đại"},
+            ]
+            st.dataframe(ownership_rows, width="stretch", hide_index=True)
+    st.download_button(
+        "Tải bảng phân công CSV",
+        team_frame.to_csv(index=False).encode("utf-8-sig"),
+        "m43-team-dashboard.csv",
+        "text/csv",
+        width="stretch",
+    )
 
 with usage_tab:
     section_header("User guide", "Hướng dẫn sử dụng từ đầu đến cuối", "Quy trình dành cho người chuẩn bị dữ liệu, sinh viên gán nhãn và giảng viên chấm bài.")

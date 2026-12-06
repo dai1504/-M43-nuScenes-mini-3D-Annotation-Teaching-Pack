@@ -22,6 +22,25 @@ CHANNELS = [
 ]
 
 
+def camera_svg(channel: str, frame_index: int, camera_index: int) -> str:
+    accent = ["#22d3ee", "#8b5cf6", "#34d399", "#fbbf24", "#fb7185", "#60a5fa"][camera_index]
+    horizon = 116 + (camera_index % 3) * 8
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#14273a"/><stop offset="1" stop-color="#071018"/></linearGradient>
+  <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#263746"/><stop offset="1" stop-color="#0b121a"/></linearGradient></defs>
+  <rect width="640" height="360" fill="url(#sky)"/><circle cx="520" cy="62" r="34" fill="{accent}" opacity=".18"/>
+  <path d="M0 {horizon} L640 {horizon + 4} L640 360 L0 360 Z" fill="url(#road)"/>
+  <path d="M310 {horizon + 4} L245 360 M335 {horizon + 4} L405 360" stroke="#d7e3ea" stroke-width="4" stroke-dasharray="22 18" opacity=".52"/>
+  <path d="M0 {horizon + 48} Q130 {horizon + 8} 250 {horizon + 42}" fill="none" stroke="#466173" stroke-width="5"/>
+  <path d="M640 {horizon + 58} Q510 {horizon + 15} 392 {horizon + 45}" fill="none" stroke="#466173" stroke-width="5"/>
+  <rect x="235" y="151" width="128" height="74" rx="4" fill="none" stroke="{accent}" stroke-width="3"/>
+  <rect x="424" y="181" width="65" height="48" rx="3" fill="none" stroke="#34d399" stroke-width="2"/>
+  <rect x="32" y="26" width="260" height="48" rx="12" fill="#071018" opacity=".82"/><text x="52" y="57" fill="#f8fafc" font-family="Arial, sans-serif" font-size="20" font-weight="700">{channel}</text>
+  <text x="32" y="334" fill="#8ca2b5" font-family="Arial, sans-serif" font-size="14">SYNTHETIC SYNC FRAME · 0{frame_index + 1}</text>
+  <text x="248" y="145" fill="{accent}" font-family="Arial, sans-serif" font-size="12">3D cuboid projection</text>
+</svg>"""
+
+
 def box(label: str, center: list[float], size: list[float], yaw: float, points: int) -> dict:
     token = hashlib.sha1(f"{label}-{center}-{yaw}".encode()).hexdigest()[:32]
     return {
@@ -116,13 +135,24 @@ def main() -> None:
         (label_dir / f"{token}.json").write_text(
             json.dumps(label, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        cameras = []
+        for camera_index, channel in enumerate(CHANNELS):
+            camera_dir = PACK / "student" / "cameras" / channel
+            camera_dir.mkdir(parents=True, exist_ok=True)
+            camera_name = f"{index:04d}_{token}.svg"
+            (camera_dir / camera_name).write_text(
+                camera_svg(channel, index, camera_index), encoding="utf-8"
+            )
+            cameras.append(
+                {"channel": channel, "file": f"cameras/{channel}/{camera_name}"}
+            )
         samples.append(
             {
                 "sample_token": token,
                 "timestamp_us": 1_700_000_000_000_000 + index * 500_000,
                 "lidar_file": f"lidar/{filename}",
                 "label_file": f"labels/{token}.json",
-                "cameras": [{"channel": channel} for channel in CHANNELS],
+                "cameras": cameras,
             }
         )
     manifest = {"format": "m43-teaching-pack/v1", "samples": samples}

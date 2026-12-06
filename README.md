@@ -165,6 +165,14 @@ Thiết lập triển khai:
 - Entrypoint: `M43 — nuScenes-mini → 3D Annotation Teaching Pack/streamlit_app.py`
 - Python: 3.12 hoặc mới hơn
 
+Tính năng demo nổi bật:
+
+- Upload Teaching Pack ZIP và kiểm tra cấu trúc an toàn trước khi giải nén.
+- 3D QA Studio có point-support, bộ lọc cuboid và sáu camera đồng bộ.
+- QA Release Gate yêu cầu health score đạt chuẩn và xác nhận thủ công trước khi phát hành.
+- Team Command Center theo dõi tải 5 job, owner và reviewer chéo.
+- Tải Teaching Pack demo cùng submission template để thử ngay trên cloud.
+
 ## Nguồn chính thức
 
 - [nuScenes tutorial](https://www.nuscenes.org/tutorials/nuscenes_tutorial.html)
