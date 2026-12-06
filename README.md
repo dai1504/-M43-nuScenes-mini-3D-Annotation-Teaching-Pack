@@ -170,6 +170,8 @@ Tính năng demo nổi bật:
 - Upload Teaching Pack ZIP và kiểm tra cấu trúc an toàn trước khi giải nén.
 - 3D QA Studio có point-support, bộ lọc cuboid và sáu camera đồng bộ.
 - QA Release Gate yêu cầu health score đạt chuẩn và xác nhận thủ công trước khi phát hành.
+- Pack-wide Release Gate quét toàn bộ frame và phát hành chứng nhận tổng hợp.
+- Student–Teacher 3D Comparison chồng hai lớp cuboid, đánh dấu ghép đúng, thiếu và dư/sai.
 - Team Command Center theo dõi tải 5 job, owner và reviewer chéo.
 - Tải Teaching Pack demo cùng submission template để thử ngay trên cloud.
 

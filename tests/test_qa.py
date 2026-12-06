@@ -6,7 +6,13 @@ from pathlib import Path
 
 import numpy as np
 
-from m43_pack.qa import count_points_in_cuboid, cuboid_corners, inspect_teacher_frame
+from m43_pack.qa import (
+    count_points_in_cuboid,
+    cuboid_corners,
+    inspect_teacher_frame,
+    inspect_teacher_pack,
+)
+from m43_pack.scorer import compare_frame_boxes
 
 
 class QualityAssuranceTest(unittest.TestCase):
@@ -51,6 +57,29 @@ class QualityAssuranceTest(unittest.TestCase):
             self.assertEqual(result["camera_count"], 1)
             self.assertEqual(result["passed_count"], 1)
             self.assertEqual(result["health_score"], 1.0)
+            pack_result = inspect_teacher_pack(teacher)
+            self.assertEqual(pack_result["frame_count"], 1)
+            self.assertEqual(pack_result["box_count"], 1)
+            self.assertTrue(pack_result["release_ready"])
+
+    def test_frame_comparison_groups_matched_missing_and_extra(self):
+        matched_prediction = json.loads(json.dumps(self.box))
+        matched_prediction["center_xyz_m"][0] = 0.5
+        extra_prediction = json.loads(json.dumps(self.box))
+        extra_prediction["annotation_token"] = "extra"
+        extra_prediction["center_xyz_m"] = [20.0, 20.0, 0.0]
+        result = compare_frame_boxes(
+            [self.box], [matched_prediction, extra_prediction], threshold=2.0
+        )
+        self.assertEqual(result["matched_count"], 1)
+        self.assertEqual(result["missing_count"], 0)
+        self.assertEqual(result["extra_count"], 1)
+        self.assertEqual(result["truth_results"][0]["status"], "Ghép đúng")
+        self.assertEqual(result["prediction_results"][1]["status"], "Dư / sai")
+
+        missing = compare_frame_boxes([self.box], [], threshold=2.0)
+        self.assertEqual(missing["missing_count"], 1)
+        self.assertEqual(missing["truth_results"][0]["status"], "Thiếu")
 
 
 if __name__ == "__main__":

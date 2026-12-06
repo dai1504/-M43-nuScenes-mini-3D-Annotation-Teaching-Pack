@@ -22,8 +22,14 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from m43_pack.qa import BOX_EDGES, cuboid_corners, inspect_teacher_frame, teacher_samples  # noqa: E402
-from m43_pack.scorer import score_submission  # noqa: E402
+from m43_pack.qa import (  # noqa: E402
+    BOX_EDGES,
+    cuboid_corners,
+    inspect_teacher_frame,
+    inspect_teacher_pack,
+    teacher_samples,
+)
+from m43_pack.scorer import compare_frame_boxes, score_submission  # noqa: E402
 from m43_pack.web import (  # noqa: E402
     create_teaching_run,
     discover_nuscenes_datasets,
@@ -111,6 +117,29 @@ def materialize_uploaded_pack(payload: bytes) -> Path:
             raise ValueError("Không tìm thấy teacher/manifest.json trong ZIP")
         return candidates[0].parent
     return teacher_manifest.parent
+
+
+def materialize_submission(payload: bytes) -> Path:
+    digest = hashlib.sha256(payload).hexdigest()[:16]
+    destination = DEFAULT_RUNS / "comparison_submissions" / digest
+    if not destination.is_dir() or not any(destination.glob("*.json")):
+        extract_submission_zip(payload, destination)
+    return destination
+
+
+def demo_student_boxes(truth_boxes: list[dict]) -> list[dict]:
+    """Create a deterministic imperfect submission for the public comparison demo."""
+    predictions = json.loads(json.dumps(truth_boxes[:-1]))
+    for index, box in enumerate(predictions):
+        box["center_xyz_m"][0] += 0.25 + index * 0.08
+        box["center_xyz_m"][1] -= 0.12
+        box["yaw_rad"] = float(box["yaw_rad"]) + 0.04
+    if truth_boxes:
+        extra = json.loads(json.dumps(truth_boxes[0]))
+        extra["annotation_token"] = "student-extra-cuboid"
+        extra["center_xyz_m"] = [-22.0, 18.0, -0.7]
+        predictions.append(extra)
+    return predictions
 
 
 def readable_size(size: int) -> str:
@@ -303,6 +332,13 @@ st.markdown(
       .team-card .team-id {color:#67e8f9;font-size:.64rem;font-weight:900;letter-spacing:.12em}.team-card h4 {color:#f8fafc;margin:.4rem 0 .15rem;font-size:.96rem;}
       .team-card p {color:#7f91a8;font-size:.72rem;line-height:1.45;margin:.2rem 0 .75rem}.team-load {display:flex;justify-content:space-between;color:#cbd5e1;font-size:.72rem;}
       .camera-kicker {color:#67e8f9;font-size:.68rem;font-weight:900;letter-spacing:.14em;text-transform:uppercase;margin-top:1.2rem;}
+      .compare-hero {display:grid;grid-template-columns:1.5fr 1fr;gap:1rem;padding:1.3rem 1.4rem;border-radius:20px;
+        border:1px solid rgba(167,139,250,.26);background:linear-gradient(125deg,rgba(124,58,237,.13),rgba(34,211,238,.04));margin:.65rem 0 1rem;}
+      .compare-hero span {color:#c4b5fd;font-size:.66rem;font-weight:900;letter-spacing:.15em;text-transform:uppercase}.compare-hero h3 {color:#f8fafc;margin:.38rem 0 .25rem;font-size:1.3rem;}
+      .compare-hero p {color:#8799ac;font-size:.8rem;line-height:1.55;margin:0}.compare-legend {display:grid;grid-template-columns:1fr 1fr;gap:.55rem;align-content:center;}
+      .legend-chip {display:flex;align-items:center;gap:.5rem;color:#cbd5e1;font-size:.72rem}.legend-chip i {width:12px;height:12px;border-radius:4px;box-shadow:0 0 14px currentColor;}
+      .pack-gate {padding:1.2rem 1.3rem;border-radius:18px;border:1px solid rgba(34,211,238,.24);background:#091722;margin-top:1.2rem;}
+      .pack-gate h4 {color:#f8fafc;margin:.2rem 0 .25rem}.pack-gate p {color:#8195a8;font-size:.78rem;margin:0 0 .8rem;line-height:1.5}
       code {color:#c4b5fd!important;background:#151f31!important;}
       @media(max-width:760px){.hero{padding:26px 22px}.guide-grid,.report-grid{grid-template-columns:1fr}.hero-meta{gap:.7rem}.dataset-ribbon{grid-template-columns:repeat(2,1fr)}.score-ledger{grid-template-columns:repeat(2,1fr)}.qa-strip{grid-template-columns:repeat(2,1fr)}.release-gate{grid-template-columns:1fr}.release-score{text-align:left}.role-row{grid-template-columns:64px 1fr}.role-row span{grid-column:2}}
     </style>
@@ -335,8 +371,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-convert_tab, qa_tab, evaluate_tab, team_tab, usage_tab, report_tab, presentation_tab = st.tabs(
-    ["◈  Converter", "⌖  3D QA Studio", "◎  Chấm bài", "◆  Team Dashboard", "▤  Hướng dẫn", "◫  Báo cáo dự án", "▶  Thuyết trình"]
+convert_tab, qa_tab, compare_tab, evaluate_tab, team_tab, usage_tab, report_tab, presentation_tab = st.tabs(
+    ["◈  Converter", "⌖  3D QA Studio", "⇄  GT Compare", "◎  Chấm bài", "◆  Team Dashboard", "▤  Hướng dẫn", "◫  Báo cáo dự án", "▶  Thuyết trình"]
 )
 
 with convert_tab:
@@ -877,6 +913,258 @@ with qa_tab:
                     disabled=not (gate_ready and confirmed),
                     width="stretch",
                 )
+
+            st.markdown('<div class="pack-gate"><h4>Pack-wide Release Gate</h4>'
+                        '<p>Quét toàn bộ frame, cộng dồn cuboid cần xem và lỗi hình học trước khi phát hành Teacher Pack.</p></div>',
+                        unsafe_allow_html=True)
+            if st.button("Quét toàn bộ Teaching Pack", key="audit-whole-pack", width="stretch"):
+                with st.spinner("Đang kiểm tra point support và geometry trên toàn bộ frame…"):
+                    st.session_state["pack_audit"] = inspect_teacher_pack(Path(qa_teacher_dir))
+                    st.session_state["pack_audit_source"] = qa_teacher_dir
+            pack_audit = (
+                st.session_state.get("pack_audit")
+                if st.session_state.get("pack_audit_source") == qa_teacher_dir
+                else None
+            )
+            if pack_audit:
+                audit_a, audit_b, audit_c, audit_d = st.columns(4)
+                with audit_a:
+                    metric_card("Frame đã quét", str(pack_audit["frame_count"]), "Toàn bộ manifest", "violet")
+                with audit_b:
+                    metric_card("Tổng cuboid", str(pack_audit["box_count"]), "Teacher Ground Truth", "cyan")
+                with audit_c:
+                    metric_card("Cần xử lý", str(pack_audit["review_count"] + pack_audit["failed_count"]), "Review + lỗi", "amber")
+                with audit_d:
+                    metric_card("Pack health", f'{pack_audit["health_score"]:.1%}', "Release readiness", "green")
+                audit_rows = [
+                    {
+                        "Frame": index + 1,
+                        "Sample token": frame["sample_token"],
+                        "Cuboid": frame["box_count"],
+                        "Đạt": frame["passed_count"],
+                        "Cần xem": frame["review_count"],
+                        "Lỗi": frame["failed_count"],
+                        "Health": f'{frame["health_score"]:.1%}',
+                    }
+                    for index, frame in enumerate(pack_audit["frames"])
+                ]
+                st.dataframe(audit_rows, width="stretch", hide_index=True)
+                pack_confirmed = st.checkbox(
+                    "Tôi xác nhận đã duyệt toàn bộ Teaching Pack",
+                    disabled=not pack_audit["release_ready"],
+                    key="pack-release-confirm",
+                )
+                pack_certificate = {
+                    "release_gate": "approved" if pack_audit["release_ready"] and pack_confirmed else "blocked",
+                    "frame_count": pack_audit["frame_count"],
+                    "box_count": pack_audit["box_count"],
+                    "health_score": pack_audit["health_score"],
+                    "review_count": pack_audit["review_count"],
+                    "failed_count": pack_audit["failed_count"],
+                    "confirmed_at_utc": datetime.now(timezone.utc).isoformat() if pack_confirmed else None,
+                    "frames": pack_audit["frames"],
+                }
+                pack_release_left, pack_release_right = st.columns(2)
+                with pack_release_left:
+                    st.download_button(
+                        "Tải chứng nhận toàn pack",
+                        json.dumps(pack_certificate, ensure_ascii=False, indent=2),
+                        "m43-pack-release-certificate.json",
+                        "application/json",
+                        disabled=not (pack_audit["release_ready"] and pack_confirmed),
+                        width="stretch",
+                    )
+                with pack_release_right:
+                    st.download_button(
+                        "Phát hành Teaching Pack",
+                        pack_zip_bytes(str(Path(qa_teacher_dir).parent)),
+                        "m43-approved-teaching-pack.zip",
+                        "application/zip",
+                        disabled=not (pack_audit["release_ready"] and pack_confirmed),
+                        width="stretch",
+                    )
+
+with compare_tab:
+    section_header(
+        "Visual scoring workspace",
+        "Student–Teacher 3D Comparison",
+        "Chồng cuboid bài nộp lên Teacher Ground Truth để nhìn ngay khối ghép đúng, còn thiếu và dư hoặc sai.",
+    )
+    st.markdown(
+        """
+        <div class="compare-hero"><div><span>Dual-layer diagnostics</span>
+        <h3>Một point cloud · hai lớp cuboid · bốn trạng thái rõ ràng</h3>
+        <p>Matching dùng cùng class và khoảng cách tâm. Teacher cho biết yêu cầu; Student cho biết kết quả thực tế.</p></div>
+        <div class="compare-legend">
+          <div class="legend-chip"><i style="background:#34d399;color:#34d399"></i>Teacher ghép đúng</div>
+          <div class="legend-chip"><i style="background:#22d3ee;color:#22d3ee"></i>Student ghép đúng</div>
+          <div class="legend-chip"><i style="background:#f87171;color:#f87171"></i>Teacher còn thiếu</div>
+          <div class="legend-chip"><i style="background:#fbbf24;color:#fbbf24"></i>Student dư / sai</div>
+        </div></div>
+        """,
+        unsafe_allow_html=True,
+    )
+    compare_teacher_dir = DEMO_PACK / "teacher"
+    compare_source, compare_threshold = st.columns([1.7, 1])
+    with compare_source:
+        comparison_mode = st.radio(
+            "Bài nộp cần so sánh",
+            ["Demo có lỗi chủ đích", "Upload submission ZIP"],
+            horizontal=True,
+        )
+        comparison_upload = None
+        if comparison_mode == "Upload submission ZIP":
+            comparison_upload = st.file_uploader(
+                "Submission (.zip)", type=["zip"], key="comparison-upload"
+            )
+    with compare_threshold:
+        comparison_threshold = st.slider(
+            "Ngưỡng ghép tâm (m)", 0.25, 5.0, 2.0, 0.25, key="comparison-threshold"
+        )
+
+    comparison_samples = teacher_samples(compare_teacher_dir)
+    comparison_tokens = [sample["sample_token"] for sample in comparison_samples]
+    comparison_labels = {
+        sample["sample_token"]: f"Frame {index + 1:02d} · {sample['sample_token'][:12]}…"
+        for index, sample in enumerate(comparison_samples)
+    }
+    comparison_token = st.selectbox(
+        "Frame cần đối chiếu",
+        comparison_tokens,
+        format_func=lambda token: comparison_labels[token],
+        key="comparison-frame",
+    )
+    comparison_qa = inspect_teacher_frame(compare_teacher_dir, comparison_token)
+    prediction_boxes = []
+    if comparison_mode == "Demo có lỗi chủ đích":
+        prediction_boxes = demo_student_boxes(comparison_qa["boxes"])
+    elif comparison_upload is not None:
+        try:
+            submission_dir = materialize_submission(comparison_upload.getvalue())
+            prediction_path = submission_dir / f"{comparison_token}.json"
+            if prediction_path.is_file():
+                prediction_boxes = json.loads(
+                    prediction_path.read_text(encoding="utf-8")
+                ).get("boxes", [])
+            else:
+                st.warning("Submission chưa có file JSON cho frame đang chọn.")
+        except Exception as error:
+            st.error(f"Không thể mở submission: {error}")
+
+    comparison = compare_frame_boxes(
+        comparison_qa["boxes"], prediction_boxes, comparison_threshold
+    )
+    compare_a, compare_b, compare_c, compare_d = st.columns(4)
+    with compare_a:
+        metric_card("Ghép đúng", str(comparison["matched_count"]), "Cùng class · đúng tâm", "green")
+    with compare_b:
+        metric_card("Còn thiếu", str(comparison["missing_count"]), "Teacher chưa được ghép", "amber")
+    with compare_c:
+        metric_card("Dư hoặc sai", str(comparison["extra_count"]), "Student không khớp", "violet")
+    with compare_d:
+        metric_card("Precision / Recall", f'{comparison["precision"]:.0%} / {comparison["recall"]:.0%}', "Frame hiện tại", "cyan")
+
+    compare_points = comparison_qa["points"]
+    if len(compare_points) > 20_000:
+        compare_indices = np.linspace(0, len(compare_points) - 1, 20_000, dtype=int)
+        compare_points = compare_points[compare_indices]
+    compare_intensity = compare_points[:, 3]
+    compare_high = float(np.percentile(compare_intensity, 98)) if len(compare_intensity) else 1.0
+    compare_scaled = np.clip(compare_intensity / max(compare_high, 1e-6), 0, 1)
+    compare_point_frame = pd.DataFrame(
+        {
+            "x": compare_points[:, 0],
+            "y": compare_points[:, 1],
+            "z": compare_points[:, 2],
+            "r": (24 + 46 * compare_scaled).astype(int),
+            "g": (76 + 90 * compare_scaled).astype(int),
+            "b": (104 + 110 * compare_scaled).astype(int),
+        }
+    )
+    compare_edges = []
+    for result in comparison["truth_results"]:
+        color = [52, 211, 153] if result["status"] == "Ghép đúng" else [248, 113, 113]
+        corners = cuboid_corners(result["box"])
+        for start, end in BOX_EDGES:
+            compare_edges.append(
+                {"path": [corners[start].tolist(), corners[end].tolist()], "color": color, "width": 4}
+            )
+    for result in comparison["prediction_results"]:
+        color = [34, 211, 238] if result["status"] == "Ghép đúng" else [251, 191, 36]
+        corners = cuboid_corners(result["box"])
+        for start, end in BOX_EDGES:
+            compare_edges.append(
+                {"path": [corners[start].tolist(), corners[end].tolist()], "color": color, "width": 2}
+            )
+    comparison_deck = pdk.Deck(
+        layers=[
+            pdk.Layer(
+                "PointCloudLayer",
+                compare_point_frame,
+                get_position="[x, y, z]",
+                get_color="[r, g, b, 135]",
+                point_size=2,
+                coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
+            ),
+            pdk.Layer(
+                "PathLayer",
+                compare_edges,
+                get_path="path",
+                get_color="color",
+                get_width="width",
+                width_units="pixels",
+                coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
+            ),
+        ],
+        views=[pdk.View(type="OrbitView", controller=True)],
+        initial_view_state=pdk.ViewState(
+            target=[0, 0, 0], zoom=5.2, rotation_x=58, rotation_orbit=-35
+        ),
+        map_style=None,
+    )
+    st.pydeck_chart(comparison_deck, width="stretch", height=620)
+    comparison_rows = []
+    for result in comparison["truth_results"]:
+        comparison_rows.append(
+            {
+                "Nguồn": "Teacher",
+                "Trạng thái": result["status"],
+                "Lớp": result["box"].get("teaching_class", "unknown"),
+                "Sai số tâm": (
+                    f'{result["center_error_m"]:.3f} m'
+                    if result["center_error_m"] is not None
+                    else "—"
+                ),
+            }
+        )
+    for result in comparison["prediction_results"]:
+        if result["status"] != "Ghép đúng":
+            comparison_rows.append(
+                {
+                    "Nguồn": "Student",
+                    "Trạng thái": result["status"],
+                    "Lớp": result["box"].get("teaching_class", "unknown"),
+                    "Sai số tâm": "—",
+                }
+            )
+    st.dataframe(comparison_rows, width="stretch", hide_index=True)
+    comparison_report = {
+        "sample_token": comparison_token,
+        "center_threshold_m": comparison_threshold,
+        "matched_count": comparison["matched_count"],
+        "missing_count": comparison["missing_count"],
+        "extra_count": comparison["extra_count"],
+        "precision": comparison["precision"],
+        "recall": comparison["recall"],
+        "rows": comparison_rows,
+    }
+    st.download_button(
+        "Tải báo cáo GT comparison",
+        json.dumps(comparison_report, ensure_ascii=False, indent=2),
+        f"comparison-{comparison_token}.json",
+        "application/json",
+        width="stretch",
+    )
 
 with evaluate_tab:
     section_header("Evaluation studio", "Chấm bài cuboid 3D", "So sánh bài nộp với Teacher Ground Truth bằng class và khoảng cách tâm cuboid.")

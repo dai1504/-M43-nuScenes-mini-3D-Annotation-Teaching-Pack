@@ -21,9 +21,10 @@ def _yaw_error(a: float, b: float) -> float:
     return abs(difference)
 
 
-def _match_frame(
+def match_frame_boxes(
     truth: List[Dict[str, Any]], predictions: List[Dict[str, Any]], threshold: float
 ) -> Tuple[List[Tuple[int, int, float]], int, int]:
+    """Greedily match same-class cuboids by shortest center distance."""
     candidates = []
     for truth_index, truth_box in enumerate(truth):
         for prediction_index, prediction_box in enumerate(predictions):
@@ -45,6 +46,56 @@ def _match_frame(
     false_negatives = len(truth) - len(matches)
     false_positives = len(predictions) - len(matches)
     return matches, false_positives, false_negatives
+
+
+def compare_frame_boxes(
+    truth: List[Dict[str, Any]], predictions: List[Dict[str, Any]], threshold: float = 2.0
+) -> Dict[str, Any]:
+    """Return visualization-ready matched, missing and extra cuboid groups."""
+    if threshold <= 0:
+        raise ValueError("threshold must be positive")
+    matches, false_positives, false_negatives = match_frame_boxes(
+        truth, predictions, threshold
+    )
+    truth_matches = {truth_index: (prediction_index, distance) for truth_index, prediction_index, distance in matches}
+    prediction_matches = {prediction_index: (truth_index, distance) for truth_index, prediction_index, distance in matches}
+    truth_results = []
+    for index, box in enumerate(truth):
+        match = truth_matches.get(index)
+        truth_results.append(
+            {
+                "index": index,
+                "box": box,
+                "status": "Ghép đúng" if match else "Thiếu",
+                "matched_prediction_index": match[0] if match else None,
+                "center_error_m": match[1] if match else None,
+            }
+        )
+    prediction_results = []
+    for index, box in enumerate(predictions):
+        match = prediction_matches.get(index)
+        prediction_results.append(
+            {
+                "index": index,
+                "box": box,
+                "status": "Ghép đúng" if match else "Dư / sai",
+                "matched_truth_index": match[0] if match else None,
+                "center_error_m": match[1] if match else None,
+            }
+        )
+    matched = len(matches)
+    precision_denominator = matched + false_positives
+    recall_denominator = matched + false_negatives
+    return {
+        "matched_count": matched,
+        "missing_count": false_negatives,
+        "extra_count": false_positives,
+        "precision": matched / precision_denominator if precision_denominator else 0.0,
+        "recall": matched / recall_denominator if recall_denominator else 0.0,
+        "matches": matches,
+        "truth_results": truth_results,
+        "prediction_results": prediction_results,
+    }
 
 
 def score_submission(
@@ -81,7 +132,9 @@ def score_submission(
         else:
             predictions = []
             missing_files.append(token)
-        matches, frame_fp, frame_fn = _match_frame(truth, predictions, center_threshold_m)
+        matches, frame_fp, frame_fn = match_frame_boxes(
+            truth, predictions, center_threshold_m
+        )
         true_positives += len(matches)
         false_positives += frame_fp
         false_negatives += frame_fn

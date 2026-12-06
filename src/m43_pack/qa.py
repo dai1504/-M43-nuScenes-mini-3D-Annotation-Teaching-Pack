@@ -151,3 +151,38 @@ def inspect_teacher_frame(teacher_dir: Path, sample_token: str) -> Dict[str, Any
 def teacher_samples(teacher_dir: Path) -> List[Dict[str, Any]]:
     """Return the ordered sample rows available in a Teacher Pack."""
     return _read_json(Path(teacher_dir) / "manifest.json").get("samples", [])
+
+
+def inspect_teacher_pack(teacher_dir: Path) -> Dict[str, Any]:
+    """Inspect every frame and return a pack-level QA release summary."""
+    teacher_dir = Path(teacher_dir).resolve()
+    frames = []
+    for sample in teacher_samples(teacher_dir):
+        result = inspect_teacher_frame(teacher_dir, sample["sample_token"])
+        frames.append(
+            {
+                "sample_token": sample["sample_token"],
+                "point_count": result["point_count"],
+                "box_count": result["box_count"],
+                "passed_count": result["passed_count"],
+                "review_count": result["review_count"],
+                "failed_count": result["failed_count"],
+                "health_score": result["health_score"],
+                "camera_count": result["camera_count"],
+            }
+        )
+    box_count = sum(frame["box_count"] for frame in frames)
+    passed_count = sum(frame["passed_count"] for frame in frames)
+    review_count = sum(frame["review_count"] for frame in frames)
+    failed_count = sum(frame["failed_count"] for frame in frames)
+    return {
+        "frame_count": len(frames),
+        "point_count": sum(frame["point_count"] for frame in frames),
+        "box_count": box_count,
+        "passed_count": passed_count,
+        "review_count": review_count,
+        "failed_count": failed_count,
+        "health_score": passed_count / box_count if box_count else 1.0,
+        "release_ready": review_count == 0 and failed_count == 0,
+        "frames": frames,
+    }
