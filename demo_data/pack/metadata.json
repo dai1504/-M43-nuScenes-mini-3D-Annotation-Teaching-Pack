@@ -1,0 +1,6 @@
+{
+  "format": "m43-cloud-demo/v1",
+  "description": "Synthetic schema-compatible point clouds for the public QA demo.",
+  "sample_count": 3,
+  "box_count": 15
+}

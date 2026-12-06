@@ -1,0 +1,83 @@
+{
+  "format": "m43-teaching-pack/v1",
+  "samples": [
+    {
+      "sample_token": "4715a5f3c892095a47d3b09eea6dd3b9",
+      "timestamp_us": 1700000000000000,
+      "lidar_file": "lidar/0000_4715a5f3c892095a47d3b09eea6dd3b9.bin",
+      "label_file": "labels/4715a5f3c892095a47d3b09eea6dd3b9.json",
+      "cameras": [
+        {
+          "channel": "CAM_FRONT"
+        },
+        {
+          "channel": "CAM_FRONT_RIGHT"
+        },
+        {
+          "channel": "CAM_BACK_RIGHT"
+        },
+        {
+          "channel": "CAM_BACK"
+        },
+        {
+          "channel": "CAM_BACK_LEFT"
+        },
+        {
+          "channel": "CAM_FRONT_LEFT"
+        }
+      ]
+    },
+    {
+      "sample_token": "4e7e1f5f6e4f56d76e77ee8ad3e2a7ea",
+      "timestamp_us": 1700000000500000,
+      "lidar_file": "lidar/0001_4e7e1f5f6e4f56d76e77ee8ad3e2a7ea.bin",
+      "label_file": "labels/4e7e1f5f6e4f56d76e77ee8ad3e2a7ea.json",
+      "cameras": [
+        {
+          "channel": "CAM_FRONT"
+        },
+        {
+          "channel": "CAM_FRONT_RIGHT"
+        },
+        {
+          "channel": "CAM_BACK_RIGHT"
+        },
+        {
+          "channel": "CAM_BACK"
+        },
+        {
+          "channel": "CAM_BACK_LEFT"
+        },
+        {
+          "channel": "CAM_FRONT_LEFT"
+        }
+      ]
+    },
+    {
+      "sample_token": "bcd485e6e1ff2648e52c6787219bfdbc",
+      "timestamp_us": 1700000001000000,
+      "lidar_file": "lidar/0002_bcd485e6e1ff2648e52c6787219bfdbc.bin",
+      "label_file": "labels/bcd485e6e1ff2648e52c6787219bfdbc.json",
+      "cameras": [
+        {
+          "channel": "CAM_FRONT"
+        },
+        {
+          "channel": "CAM_FRONT_RIGHT"
+        },
+        {
+          "channel": "CAM_BACK_RIGHT"
+        },
+        {
+          "channel": "CAM_BACK"
+        },
+        {
+          "channel": "CAM_BACK_LEFT"
+        },
+        {
+          "channel": "CAM_FRONT_LEFT"
+        }
+      ]
+    }
+  ]
+}

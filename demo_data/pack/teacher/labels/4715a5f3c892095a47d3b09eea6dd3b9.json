@@ -1,0 +1,132 @@
+{
+  "format": "m43-teaching-pack/v1",
+  "coordinate_frame": "LIDAR_TOP",
+  "sample_token": "4715a5f3c892095a47d3b09eea6dd3b9",
+  "boxes": [
+    {
+      "annotation_token": "afbbdeb3a31aa4799afd8432d5fdbeb5",
+      "instance_token": "f5c76d4f6d87ba5cc30a13f73051c93d",
+      "category": "car",
+      "teaching_class": "car",
+      "center_xyz_m": [
+        7.0,
+        -6.0,
+        -0.7
+      ],
+      "size_wlh_m": [
+        1.9,
+        4.5,
+        1.6
+      ],
+      "rotation_wxyz": [
+        0.9959527330119943,
+        0.0,
+        0.0,
+        0.08987854919801104
+      ],
+      "yaw_rad": 0.18,
+      "num_lidar_pts": 220,
+      "visibility_token": "4"
+    },
+    {
+      "annotation_token": "8f7de48d7d8a40ac001d34ab4fa34272",
+      "instance_token": "bc52dc287763516fbcba083fedb58e56",
+      "category": "truck",
+      "teaching_class": "truck",
+      "center_xyz_m": [
+        -5.0,
+        13.0,
+        0.0
+      ],
+      "size_wlh_m": [
+        2.7,
+        8.2,
+        3.1
+      ],
+      "rotation_wxyz": [
+        0.9847265389049334,
+        0.0,
+        0.0,
+        -0.17410813759359595
+      ],
+      "yaw_rad": -0.35,
+      "num_lidar_pts": 280,
+      "visibility_token": "4"
+    },
+    {
+      "annotation_token": "3a0f17954786d10ba1e5bf682288c5e1",
+      "instance_token": "cca009e4c2e2b5ddc766f682b84ce779",
+      "category": "pedestrian",
+      "teaching_class": "pedestrian",
+      "center_xyz_m": [
+        3.0,
+        5.0,
+        -0.8
+      ],
+      "size_wlh_m": [
+        0.7,
+        0.8,
+        1.8
+      ],
+      "rotation_wxyz": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "num_lidar_pts": 90,
+      "visibility_token": "4"
+    },
+    {
+      "annotation_token": "6d88d394643dfeac89c54fde56238160",
+      "instance_token": "0d4ddd9aecc740c4be0230b79f1a945d",
+      "category": "traffic_cone",
+      "teaching_class": "traffic_cone",
+      "center_xyz_m": [
+        -2.5,
+        -4.0,
+        -1.1
+      ],
+      "size_wlh_m": [
+        0.5,
+        0.5,
+        0.9
+      ],
+      "rotation_wxyz": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "num_lidar_pts": 45,
+      "visibility_token": "4"
+    },
+    {
+      "annotation_token": "9077ad5735bf2f3310ca402daa37552a",
+      "instance_token": "a8c307ac151fb594af28b5cdf5bdf75d",
+      "category": "car",
+      "teaching_class": "car",
+      "center_xyz_m": [
+        31.0,
+        25.0,
+        -0.7
+      ],
+      "size_wlh_m": [
+        1.9,
+        4.3,
+        1.6
+      ],
+      "rotation_wxyz": [
+        0.9393727128473789,
+        0.0,
+        0.0,
+        0.34289780745545134
+      ],
+      "yaw_rad": 0.7,
+      "num_lidar_pts": 24,
+      "visibility_token": "4"
+    }
+  ]
+}

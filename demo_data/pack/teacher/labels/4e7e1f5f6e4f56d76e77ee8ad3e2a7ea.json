@@ -1,0 +1,132 @@
+{
+  "format": "m43-teaching-pack/v1",
+  "coordinate_frame": "LIDAR_TOP",
+  "sample_token": "4e7e1f5f6e4f56d76e77ee8ad3e2a7ea",
+  "boxes": [
+    {
+      "annotation_token": "a056cd08d8e80b7b0a8bbdf350101a62",
+      "instance_token": "a1d23411b3c3f52fa30066e847c82271",
+      "category": "bus",
+      "teaching_class": "bus",
+      "center_xyz_m": [
+        -10.0,
+        18.0,
+        0.2
+      ],
+      "size_wlh_m": [
+        3.0,
+        11.5,
+        3.4
+      ],
+      "rotation_wxyz": [
+        0.9800665778412416,
+        0.0,
+        0.0,
+        0.19866933079506122
+      ],
+      "yaw_rad": 0.4,
+      "num_lidar_pts": 320,
+      "visibility_token": "4"
+    },
+    {
+      "annotation_token": "16946573dc40936f32f58e63c142b0ec",
+      "instance_token": "903f037253f9d7c5389d7f372bb9657f",
+      "category": "car",
+      "teaching_class": "car",
+      "center_xyz_m": [
+        5.0,
+        8.0,
+        -0.7
+      ],
+      "size_wlh_m": [
+        2.0,
+        4.7,
+        1.7
+      ],
+      "rotation_wxyz": [
+        0.9950041652780258,
+        0.0,
+        0.0,
+        -0.09983341664682815
+      ],
+      "yaw_rad": -0.2,
+      "num_lidar_pts": 210,
+      "visibility_token": "4"
+    },
+    {
+      "annotation_token": "8684dd0d5f9c9b57068b6f31e5da23f2",
+      "instance_token": "6c4ec9a63835e940c5382756ed6e1f46",
+      "category": "construction_vehicle",
+      "teaching_class": "construction_vehicle",
+      "center_xyz_m": [
+        14.0,
+        -9.0,
+        0.0
+      ],
+      "size_wlh_m": [
+        2.8,
+        6.5,
+        3.0
+      ],
+      "rotation_wxyz": [
+        0.9004471023526769,
+        0.0,
+        0.0,
+        0.43496553411123023
+      ],
+      "yaw_rad": 0.9,
+      "num_lidar_pts": 250,
+      "visibility_token": "4"
+    },
+    {
+      "annotation_token": "68e62e2a8306833b1ceaa1ed090d78a2",
+      "instance_token": "63719fca7d96e3545e8d1b6abe45baef",
+      "category": "pedestrian",
+      "teaching_class": "pedestrian",
+      "center_xyz_m": [
+        -3.0,
+        2.0,
+        -0.8
+      ],
+      "size_wlh_m": [
+        0.7,
+        0.7,
+        1.8
+      ],
+      "rotation_wxyz": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "num_lidar_pts": 85,
+      "visibility_token": "4"
+    },
+    {
+      "annotation_token": "71a3956133623e5b9ebab44f6440f8de",
+      "instance_token": "73eff341569808278b7dc628591fbe00",
+      "category": "barrier",
+      "teaching_class": "barrier",
+      "center_xyz_m": [
+        1.0,
+        -11.0,
+        -0.8
+      ],
+      "size_wlh_m": [
+        0.6,
+        2.2,
+        1.0
+      ],
+      "rotation_wxyz": [
+        0.7316888688738209,
+        0.0,
+        0.0,
+        0.6816387600233341
+      ],
+      "yaw_rad": 1.5,
+      "num_lidar_pts": 110,
+      "visibility_token": "4"
+    }
+  ]
+}
