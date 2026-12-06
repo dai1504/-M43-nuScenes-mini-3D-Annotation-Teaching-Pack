@@ -53,7 +53,6 @@ def scan_teacher_samples(path: str):
     return teacher_samples(Path(path))
 
 
-@st.cache_data(show_spinner=False)
 def inspect_qa_frame(path: str, sample_token: str):
     return inspect_teacher_frame(Path(path), sample_token)
 
