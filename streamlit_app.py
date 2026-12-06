@@ -49,7 +49,6 @@ def scan_trainval_parts(path: str):
     return discover_trainval_parts(Path(path))
 
 
-@st.cache_data(show_spinner=False)
 def scan_teacher_samples(path: str):
     return teacher_samples(Path(path))
 
