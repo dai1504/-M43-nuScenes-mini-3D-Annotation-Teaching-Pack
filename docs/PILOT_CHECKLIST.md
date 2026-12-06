@@ -12,13 +12,13 @@
 
 ## Phân công
 
-| Thành viên | Job | Frame trong CVAT | Khối lượng GT ước tính* |
-|---|---:|---:|---:|
-| TV1 | 1 | 0–15 | 726 box |
-| TV2 | 2 | 16–31 | 726 box |
-| TV3 | 3 | 32–47 | 724 box |
-| TV4 | 4 | 48–63 | 721 box |
-| TV5 | 5 | 64–79 | 722 box |
+| Thành viên | Vai trò chính | Job | Frame trong CVAT | Khối lượng GT ước tính* |
+|---|---|---:|---:|---:|
+| TV1 — Vũ Đức Toàn | Lead và Annotation Operations | 1 | 0–15 | 726 box |
+| TV2 — Nguyễn Đại | Cloud DevOps và Web Delivery | 2 | 16–31 | 726 box |
+| TV3 — Nguyễn Thanh Sơn | Computer Vision và Application | 3 | 32–47 | 724 box |
+| TV4 — Hoàng Quang Trường | Data Platform và QA | 4 | 48–63 | 721 box |
+| TV5 — Đặng Hoàng Gia | 3D LiDAR và CVAT | 5 | 64–79 | 722 box |
 
 \* Chỉ trưởng nhóm dùng số lượng này để cân bằng công việc; không dùng làm gợi ý số
 box bắt buộc cho annotator.
@@ -42,5 +42,5 @@ box bắt buộc cho annotator.
 
 ## Quy tắc review chéo
 
-TV1 → TV2 → TV3 → TV4 → TV5 → TV1. Người review không tự duyệt job mình làm.
+TV1 → TV4 → TV2 → TV3 → TV5 → TV1. Mũi tên chỉ người review công việc của thành viên đứng trước; người review không tự duyệt job mình làm.
 

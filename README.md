@@ -64,10 +64,12 @@ python3 -m pip install -e '.[app]'
 python3 -m streamlit run streamlit_app.py
 ```
 
-Sau đó mở `http://localhost:8501`. Web app có năm khu vực: **Converter**, **Chấm bài**,
-**Hướng dẫn**, **Báo cáo dự án** và **Thuyết trình**. Tab Chấm bài nhận ZIP chứa các
-file `<sample_token>.json` và trả về tổng GT, số đã vẽ, ghép đúng, còn thiếu, dư hoặc
-sai, precision, recall và các sai số hình học.
+Sau đó mở `http://localhost:8501`. Web app có sáu khu vực: **Converter**, **3D QA
+Studio**, **Chấm bài**, **Hướng dẫn**, **Báo cáo dự án** và **Thuyết trình**. 3D QA
+Studio hiển thị point cloud cùng wireframe, tính lại số điểm trong cuboid và đánh dấu
+Đạt, Cần xem hoặc Lỗi trước khi phát hành Teacher Pack. Tab Chấm bài nhận ZIP chứa
+các file `<sample_token>.json` và trả về tổng GT, số đã vẽ, ghép đúng, còn thiếu, dư
+hoặc sai, precision, recall và các sai số hình học.
 
 Bản hướng dẫn đầy đủ nằm trong [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md). Nội dung
 báo cáo nằm trong [`docs/PROJECT_REPORT.md`](docs/PROJECT_REPORT.md), bản Word ở
@@ -140,12 +142,28 @@ Phân tích đề, kiến trúc, rủi ro và kế hoạch nhóm 5 người nằ
 viên nằm trong [`docs/TEACHING_GUIDE.md`](docs/TEACHING_GUIDE.md).
 Checklist chạy thử và phân việc cân bằng nằm trong
 [`docs/PILOT_CHECKLIST.md`](docs/PILOT_CHECKLIST.md).
+Phân công chi tiết theo năng lực, RACI, KPI cá nhân và cơ chế review chéo nằm trong
+[`docs/TEAM_WORK_ASSIGNMENT_REPORT.md`](docs/TEAM_WORK_ASSIGNMENT_REPORT.md); bản Word
+được xuất tại `deliverables/M43_Team_Work_Assignment_Report.docx`.
 Quy trình pilot 10 frame chi tiết nằm trong
 [`docs/PILOT_RUNBOOK.md`](docs/PILOT_RUNBOOK.md).
 Định dạng bài nộp và cách chấm nằm trong
 [`docs/SCORING_GUIDE.md`](docs/SCORING_GUIDE.md).
 Quy trình tạo dữ liệu giả lập năm job nằm trong
 [`docs/SIMULATION_GUIDE.md`](docs/SIMULATION_GUIDE.md).
+
+## Public cloud demo
+
+Ứng dụng đã được chuẩn bị cho Streamlit Community Cloud. Bản online dùng point cloud
+mô phỏng nhỏ trong `demo_data/` để khách truy cập thử 3D QA mà không phát hành lại dữ
+liệu nuScenes. Chức năng convert toàn bộ vẫn chạy cục bộ với bộ nuScenes-mini có bản quyền.
+
+Thiết lập triển khai:
+
+- Repository: `AI20K-Build-Phase-Cohort-5/A-056`
+- Branch: `main`
+- Entrypoint: `M43 — nuScenes-mini → 3D Annotation Teaching Pack/streamlit_app.py`
+- Python: 3.12 hoặc mới hơn
 
 ## Nguồn chính thức
 

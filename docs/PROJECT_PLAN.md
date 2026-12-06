@@ -54,17 +54,19 @@ nuScenes `[width, length, height]`. Tất cả đơn vị là mét/radian.
 
 ## 3. Phân công nhóm 5 thành viên
 
-| Vai trò | Trách nhiệm chính | Deliverable | Người review chéo |
-|---|---|---|---|
-| TV1 — Lead/PM | chốt scope, config, tích hợp, CI, release | roadmap, PR integration, bản phát hành | TV5 |
-| TV2 — Data | loader, chọn subset, asset/checksum, license | module dữ liệu + data card | TV4 |
-| TV3 — Geometry | coordinate transform, box schema, fidelity | geometry + unit tests | TV2 |
-| TV4 — Tooling/QA | CLI, validator, E2E, reproducibility | command build/validate + QA report | TV3 |
-| TV5 — Education/UX | student/teacher guide, rubric, pilot | lab sheet + feedback pilot | TV1 |
+| Thành viên | Năng lực phù hợp | Trách nhiệm chính | Deliverable | Review chéo |
+|---|---|---|---|---|
+| TV1 — Vũ Đức Toàn 04068 | Team Leadership, annotation, Python/SQL | chốt scope, chuẩn annotation, pilot, release và demo | roadmap, rubric annotation, pilot report, bản phát hành | TV4 |
+| TV2 — Nguyễn Đại 03072 | Cloud/DevOps, frontend, hạ tầng dữ liệu, automation | môi trường chạy, CI/CD, đóng gói, triển khai web và lưu trữ artifact | workflow CI, setup script, deployment guide, web delivery | TV3 |
+| TV3 — Nguyễn Thanh Sơn 03318 | Backend, frontend, Computer Vision, communication | web app, camera/LiDAR visual QA, scorer, dashboard và nội dung trình bày | module ứng dụng, scoring view, visual QA, demo script | TV5 |
+| TV4 — Hoàng Quang Trường 03347 | Data Quality, backend, Cloud/DevOps, Project Management | loader nuScenes-mini, validator, tự động hóa QA và theo dõi tiến độ | data module, validator, QA report, sprint checklist | TV2 |
+| TV5 — Đặng Hoàng Gia 03065 | 3D/LiDAR Annotation, Annotation Tooling, Data Pipeline | lõi geometry, PCD, calibration, CVAT exporter và tích hợp pipeline 3D | geometry, converter, CVAT pack, test fidelity | TV1 |
 
-Quy ước: mỗi hạng mục có một owner và một reviewer; không merge code converter nếu
-chưa có test. Dữ liệu `.bin`, teacher labels phát hành và tài khoản nuScenes không đưa
-vào Git công khai.
+Phân công dựa trên năng lực đã khai báo của từng thành viên. TV5 giữ vai trò kỹ thuật
+lõi 3D; TV4 quản lý dữ liệu và chất lượng; TV2 bảo đảm môi trường và triển khai; TV3
+xây ứng dụng và phần Computer Vision; TV1 điều phối, chuẩn hóa annotation và nghiệm
+thu. Mỗi hạng mục có một owner và một reviewer; không merge converter nếu chưa có test.
+Dữ liệu `.bin`, teacher labels phát hành và tài khoản nuScenes không đưa vào Git công khai.
 
 ## 4. Kế hoạch 4 tuần
 

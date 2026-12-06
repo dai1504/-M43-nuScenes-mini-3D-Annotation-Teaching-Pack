@@ -17,7 +17,7 @@ Hai chỉ số bắt buộc là Import success và GT fidelity. Nhóm bổ sung 
 
 ## 2. Phạm vi
 
-Hệ thống hỗ trợ metadata `v1.0-mini` và `v1.0-trainval`. Trainval được quản lý theo 10 part, mỗi part 85 scene và năm loại gói dữ liệu: keyframe, LiDAR, radar, camera và file blobs đầy đủ. Web app chỉ cho convert các scene có LiDAR cục bộ và ground truth.
+Phạm vi chấm của đề án sử dụng metadata `v1.0-mini`, keyframe `LIDAR_TOP`, sáu camera và ground truth tương ứng. Mọi số liệu trong báo cáo đều lấy từ subset nuScenes-mini đã kiểm chứng.
 
 MVP tập trung vào keyframe `LIDAR_TOP` và cuboid 3D. Tracking được giữ qua `instance_token`, nhưng chưa triển khai nội suy sweep hoặc huấn luyện mô hình.
 
@@ -67,7 +67,7 @@ Student ZIP chứa PCD, camera và metadata cần để import, không chứa gr
 
 ### Web app
 
-Web app có năm khu vực: Converter, Chấm bài, Hướng dẫn, Báo cáo dự án và Thuyết trình. Converter hiển thị danh mục Mini hoặc Trainval, tiến độ tải dữ liệu, cấu hình subset, biểu đồ lớp và file đầu ra. Tab Chấm bài giải thích rõ tổng GT, số đã vẽ, số ghép đúng, thiếu và dư hoặc sai.
+Web app có sáu khu vực: Converter, 3D QA Studio, Chấm bài, Hướng dẫn, Báo cáo dự án và Thuyết trình. 3D QA Studio hiển thị point cloud cùng wireframe cuboid, tính lại số điểm trong hộp và đánh dấu trạng thái Đạt, Cần xem hoặc Lỗi. Tab Chấm bài giải thích rõ tổng GT, số đã vẽ, số ghép đúng, thiếu và dư hoặc sai.
 
 ### CVAT
 
@@ -92,15 +92,15 @@ Import success 100% cho biết toàn bộ asset được tham chiếu tồn tạ
 
 ## 6. Phân công nhóm 5 thành viên
 
-| Thành viên | Vai trò | Deliverable chính | Review chéo |
+| Thành viên | Vai trò theo năng lực | Deliverable chính | Review chéo |
 |---|---|---|---|
-| TV1 | Lead và tích hợp | Scope, cấu hình, tích hợp, release, demo | TV5 |
-| TV2 | Dữ liệu | Loader, subset, asset camera, data card | TV4 |
-| TV3 | Hình học | Coordinate transform, quaternion, fidelity test | TV2 |
-| TV4 | CVAT và QA | Exporter PCD, task CVAT, validator, E2E | TV3 |
-| TV5 | Giảng dạy và UX | Web app, hướng dẫn, rubric, scorer, báo cáo, slide | TV1 |
+| TV1 — Vũ Đức Toàn 04068 | Lead và Annotation Operations | Scope, rubric, pilot, release, demo | TV4 |
+| TV2 — Nguyễn Đại 03072 | Cloud DevOps và Web Delivery | CI/CD, môi trường, đóng gói, triển khai web | TV3 |
+| TV3 — Nguyễn Thanh Sơn 03318 | Computer Vision và Application | Web app, visual QA, scorer, dashboard, trình bày | TV5 |
+| TV4 — Hoàng Quang Trường 03347 | Data Platform, QA và Project Operations | Loader mini, validator, QA automation | TV2 |
+| TV5 — Đặng Hoàng Gia 03065 | 3D LiDAR và CVAT Technical Lead | Geometry, PCD, calibration, CVAT exporter, fidelity test | TV1 |
 
-Nguyên tắc làm việc: mỗi hạng mục có một owner và một reviewer; converter không được phát hành nếu test hình học hoặc end-to-end chưa đạt.
+Vai trò được chọn theo năng lực trong hồ sơ đội ngũ. Mỗi hạng mục có một owner và một reviewer; converter không được phát hành nếu test hình học hoặc end-to-end chưa đạt.
 
 ## 7. Kế hoạch triển khai
 
@@ -119,11 +119,11 @@ Nguyên tắc làm việc: mỗi hạng mục có một owner và một reviewer
 | Nhầm hệ tọa độ | Cuboid lệch khỏi point cloud | Unit test và duyệt trực quan trong CVAT |
 | Đảo kích thước hoặc quaternion | Sai hình học | Schema cố định và validator |
 | Lộ Teacher Pack | Mất giá trị bài tập | Tách artifact và kênh chia sẻ |
-| Trainval tải chưa đủ | Scene không convert được | Danh mục part và trạng thái asset trong web app |
+| Asset mini thiếu hoặc sai checksum | Frame không import được | Validator asset và cổng phát hành 100% |
 | CVAT không hiện camera | Khó nhận dạng lớp | Related images, calibration và hướng dẫn layout |
 | Chỉ số cấu trúc đạt nhưng nhãn sai nghĩa | Đánh giá quá lạc quan | Duyệt trực quan và pilot người dùng |
 
 ## 9. Kết luận
 
-Dự án đáp ứng yêu cầu về folder Student và Teacher, converter và hướng dẫn. Hệ thống bổ sung web app để thao tác tập trung, tích hợp PCD cùng sáu camera trong CVAT, chia năm job theo khối lượng ground truth và tạo báo cáo chấm rõ số cuboid đúng, thiếu và dư. Bước tiếp theo là pilot với người dùng độc lập, duyệt trực quan nhiều scene hơn và đo thời gian hoàn thành bài thực hành.
+Dự án đáp ứng yêu cầu về folder Student và Teacher, converter và hướng dẫn trên nuScenes-mini. Hệ thống bổ sung 3D QA Studio, tích hợp PCD cùng sáu camera trong CVAT, chia năm job theo khối lượng ground truth và tạo báo cáo chấm rõ số cuboid đúng, thiếu và dư. Bước tiếp theo là pilot với người dùng độc lập và đo thời gian hoàn thành bài thực hành.
 

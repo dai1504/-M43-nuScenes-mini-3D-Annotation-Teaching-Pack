@@ -95,7 +95,7 @@ async function main() {
     textbox(s, "M43  |  ĐỀ ÁN NHÓM 5", 72, 72, 300, 36, { size: "13pt", bold: true, color: "#67E8F9" });
     textbox(s, "nuScenes sang\nCVAT 3D", 72, 180, 530, 205, { size: "44pt", bold: true, color: C.white, valign: "top" });
     paragraph(s, "Teaching pack gồm Student, Teacher, converter và bộ chấm cuboid.", 72, 422, 505, 112, "20pt", "#CBD5E1");
-    textbox(s, "30.11.2026  ·  CVAT local  ·  Mini / Trainval", 72, 632, 500, 28, { size: "12pt", color: "#94A3B8" });
+    textbox(s, "30.11.2026  ·  CVAT local  ·  nuScenes Mini", 72, 632, 500, 28, { size: "12pt", color: "#94A3B8" });
   }
 
   // 2 Problem
@@ -155,14 +155,14 @@ async function main() {
   {
     const s = p.slides.add(); s.background.fill = C.navy;
     textbox(s, "Web app điều khiển toàn bộ quy trình", 64, 42, 1000, 62, { size: "30pt", bold: true, color: C.white });
-    textbox(s, "Mini và Trainval dùng chung một giao diện", 66, 104, 840, 40, { size: "14pt", color: "#94A3B8" });
+    textbox(s, "nuScenes-mini đi từ dữ liệu thô đến cổng kiểm định 3D", 66, 104, 840, 40, { size: "14pt", color: "#94A3B8" });
     textbox(s, "M43", 1142, 48, 74, 30, { size: "13pt", bold: true, color: C.cyan, align: "right" });
     addPhoto(s, "frontRight", { left: 760, top: 135, width: 520, height: 585 });
     const steps = [
       ["01", "Chọn dữ liệu", "version, scene, frame, seed"],
       ["02", "Tạo Teaching Pack", "PCD, camera, teacher GT"],
-      ["03", "Kiểm tra", "Import success và GT fidelity"],
-      ["04", "Tải và chấm", "ZIP, assignments, scoring report"],
+      ["03", "3D Quality Assurance", "wireframe, point support, release gate"],
+      ["04", "Tải và chấm", "hai KPI, ZIP và scoring report"],
     ];
     steps.forEach((d, i) => {
       const y = 170 + i * 112;
@@ -170,8 +170,8 @@ async function main() {
       textbox(s, d[1], 140, y - 6, 380, 42, { size: "21pt", bold: true, color: C.white });
       textbox(s, d[2], 140, y + 35, 470, 30, { size: "13pt", color: "#94A3B8" });
     });
-    textbox(s, "5 khu vực", 72, 630, 120, 28, { size: "12pt", bold: true, color: "#A78BFA" });
-    textbox(s, "Converter  ·  Chấm bài  ·  Hướng dẫn  ·  Báo cáo  ·  Thuyết trình", 196, 624, 540, 34, { size: "12pt", color: "#CBD5E1" });
+    textbox(s, "6 khu vực", 72, 630, 120, 28, { size: "12pt", bold: true, color: "#A78BFA" });
+    textbox(s, "Converter  ·  3D QA  ·  Chấm bài  ·  Hướng dẫn  ·  Báo cáo  ·  Thuyết trình", 196, 624, 550, 34, { size: "11pt", color: "#CBD5E1" });
     footer(s, 5);
   }
 
@@ -210,8 +210,9 @@ async function main() {
       categories: ["car", "traffic cone", "bus", "construction", "truck"],
       series: [{ name: "Cuboid", values: [59, 34, 10, 10, 10], fill: C.violet }],
       hasLegend: false,
-      dataLabels: { showValue: true, position: "outEnd" },
-      xAxis: { majorGridlines: { style: "solid", fill: C.line, width: 1 } },
+      dataLabels: { showValue: true, position: "outEnd", textStyle: { typeface: FONT, fontSize: 12 } },
+      xAxis: { textStyle: { typeface: FONT, fontSize: 12 }, majorGridlines: { style: "solid", fill: C.line, width: 1 } },
+      yAxis: { textStyle: { typeface: FONT, fontSize: 12 } },
     });
     chart.titleText = "Phân bố lớp trong Teacher Pack";
     textbox(s, "5 job", 930, 370, 210, 48, { size: "28pt", bold: true, color: C.ink, align: "center" });
@@ -244,25 +245,25 @@ async function main() {
 
   // 9 Team
   {
-    const s = p.slides.add(); s.background.fill = "#F7FAFC"; title(s, "Phân công nhóm 5 thành viên", "Mỗi deliverable có một owner và một người review chéo");
+    const s = p.slides.add(); s.background.fill = "#F7FAFC"; title(s, "Phân công nhóm 5 thành viên", "Chia theo năng lực đã khai báo; mỗi deliverable có một reviewer chéo");
     const rows = [
-      ["TV1", "Lead và tích hợp", "scope, config, release, demo", "TV5"],
-      ["TV2", "Dữ liệu", "loader, subset, camera, data card", "TV4"],
-      ["TV3", "Hình học", "transform, quaternion, fidelity test", "TV2"],
-      ["TV4", "CVAT và QA", "PCD exporter, task, validator, E2E", "TV3"],
-      ["TV5", "Giảng dạy và UX", "web, guide, scorer, report, slides", "TV1"],
+      ["Vũ Đức Toàn\n04068", "Lead & Annotation Ops", "scope, rubric, pilot, release", "TV4"],
+      ["Nguyễn Đại\n03072", "Cloud DevOps & Web", "CI, env, packaging, deployment", "TV3"],
+      ["Nguyễn Thanh Sơn\n03318", "CV & Application", "web, scorer, visual QA, demo", "TV5"],
+      ["Hoàng Quang Trường\n03347", "Data Platform & QA", "loader mini, validator, automation", "TV2"],
+      ["Đặng Hoàng Gia\n03065", "3D LiDAR & CVAT", "geometry, PCD, calibration, exporter", "TV1"],
     ];
-    textbox(s, "THÀNH VIÊN", 70, 170, 150, 28, { size: "11pt", bold: true, color: C.muted });
-    textbox(s, "VAI TRÒ", 235, 170, 250, 28, { size: "11pt", bold: true, color: C.muted });
-    textbox(s, "DELIVERABLE", 505, 170, 470, 28, { size: "11pt", bold: true, color: C.muted });
-    textbox(s, "REVIEW", 1050, 170, 120, 28, { size: "11pt", bold: true, color: C.muted, align: "center" });
+    textbox(s, "THÀNH VIÊN", 70, 170, 220, 28, { size: "11pt", bold: true, color: C.muted });
+    textbox(s, "VAI TRÒ", 310, 170, 290, 28, { size: "11pt", bold: true, color: C.muted });
+    textbox(s, "DELIVERABLE", 625, 170, 420, 28, { size: "11pt", bold: true, color: C.muted });
+    textbox(s, "REVIEW", 1070, 170, 100, 28, { size: "11pt", bold: true, color: C.muted, align: "center" });
     rows.forEach((r, i) => {
       const y = 210 + i * 86;
       s.shapes.add({ geometry: "line", position: { left: 70, top: y + 72, width: 1100, height: 0 }, line: { style: "solid", fill: C.line, width: 1 } });
-      textbox(s, r[0], 70, y, 120, 60, { size: "20pt", bold: true, color: [C.blue,C.cyan,C.violet,C.green,C.amber][i] });
-      textbox(s, r[1], 235, y, 250, 60, { size: "18pt", bold: true, color: C.ink });
-      textbox(s, r[2], 505, y, 470, 60, { size: "16pt", color: C.muted });
-      textbox(s, r[3], 1050, y, 120, 60, { size: "18pt", bold: true, color: C.ink, align: "center" });
+      textbox(s, r[0], 70, y, 220, 60, { size: "15pt", bold: true, color: [C.blue,C.cyan,C.violet,C.green,C.amber][i] });
+      textbox(s, r[1], 310, y, 290, 60, { size: "16pt", bold: true, color: C.ink });
+      textbox(s, r[2], 625, y, 420, 60, { size: "14pt", color: C.muted });
+      textbox(s, r[3], 1070, y, 100, 60, { size: "17pt", bold: true, color: C.ink, align: "center" });
     });
     footer(s, 9);
   }
@@ -279,7 +280,7 @@ async function main() {
     paragraph(s, "Student và Teacher tách riêng, năm job gần cân bằng.", 165, 315, 560, 70, "23pt", C.white, true);
     textbox(s, "03", 90, 455, 64, 45, { size: "15pt", bold: true, color: "#6EE7B7" });
     paragraph(s, "Import success và GT fidelity đạt 100% trên run kiểm chứng.", 165, 440, 560, 90, "23pt", C.white, true);
-    paragraph(s, "Giới hạn: validator chưa thay thế duyệt cuboid trực quan trong CVAT.", 165, 585, 545, 48, "15pt", "#CBD5E1");
+    paragraph(s, "3D QA Studio hỗ trợ phát hiện; người phụ trách vẫn xác nhận trước khi phát hành.", 165, 585, 545, 48, "15pt", "#CBD5E1");
     textbox(s, "Cảm ơn thầy cô", 1010, 632, 200, 28, { size: "13pt", bold: true, color: "#67E8F9", align: "right" });
   }
 

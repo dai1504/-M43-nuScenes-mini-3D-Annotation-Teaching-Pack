@@ -10,11 +10,11 @@ readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 authors = [{name = "M43 team"}]
-dependencies = []
+dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8"]
-app = ["streamlit>=1.41,<2"]
+app = ["streamlit>=1.41,<2", "pydeck>=0.9"]
 
 [project.scripts]
 m43-pack = "m43_pack.cli:main"

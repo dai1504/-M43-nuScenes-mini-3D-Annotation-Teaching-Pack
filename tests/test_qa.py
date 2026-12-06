@@ -1,0 +1,57 @@
+import json
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from m43_pack.qa import count_points_in_cuboid, cuboid_corners, inspect_teacher_frame
+
+
+class QualityAssuranceTest(unittest.TestCase):
+    def setUp(self):
+        self.box = {
+            "annotation_token": "box",
+            "teaching_class": "car",
+            "center_xyz_m": [0.0, 0.0, 0.0],
+            "size_wlh_m": [2.0, 4.0, 2.0],
+            "rotation_wxyz": [1.0, 0.0, 0.0, 0.0],
+            "yaw_rad": 0.0,
+            "num_lidar_pts": 2,
+        }
+
+    def test_corners_and_occupancy(self):
+        points = np.asarray([[0, 0, 0, 1, 0], [1.9, 0.9, 0.9, 1, 0], [2.1, 0, 0, 1, 0]])
+        self.assertEqual(cuboid_corners(self.box).shape, (8, 3))
+        self.assertEqual(count_points_in_cuboid(points, self.box), 2)
+
+    def test_teacher_frame_inspection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pack = Path(directory)
+            teacher = pack / "teacher"
+            student = pack / "student"
+            (teacher / "labels").mkdir(parents=True)
+            (student / "lidar").mkdir(parents=True)
+            manifest = {"samples": [{
+                "sample_token": "sample",
+                "lidar_file": "lidar/sample.bin",
+                "label_file": "labels/sample.json",
+                "cameras": [{"channel": "CAM_FRONT"}],
+            }]}
+            (teacher / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (teacher / "labels" / "sample.json").write_text(
+                json.dumps({"sample_token": "sample", "boxes": [self.box]}), encoding="utf-8"
+            )
+            with (student / "lidar" / "sample.bin").open("wb") as stream:
+                for point in ((0, 0, 0, 1, 0), (1, 0, 0, 1, 0)):
+                    stream.write(struct.pack("<5f", *point))
+            result = inspect_teacher_frame(teacher, "sample")
+            self.assertEqual(result["point_count"], 2)
+            self.assertEqual(result["camera_count"], 1)
+            self.assertEqual(result["passed_count"], 1)
+            self.assertEqual(result["health_score"], 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

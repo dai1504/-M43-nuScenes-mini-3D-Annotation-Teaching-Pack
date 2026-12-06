@@ -1,0 +1,153 @@
+"""Frame-level quality assurance helpers for Teacher Pack cuboids."""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import Any, Dict, List
+
+import numpy as np
+
+
+BOX_EDGES = (
+    (0, 1), (1, 2), (2, 3), (3, 0),
+    (4, 5), (5, 6), (6, 7), (7, 4),
+    (0, 4), (1, 5), (2, 6), (3, 7),
+)
+
+
+def _read_json(path: Path) -> Dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_lidar_points(path: Path) -> np.ndarray:
+    """Load a nuScenes five-channel float32 LiDAR file."""
+    values = np.fromfile(Path(path), dtype=np.float32)
+    if values.size % 5:
+        raise ValueError(f"LiDAR file does not contain five float32 fields: {path}")
+    return values.reshape((-1, 5))
+
+
+def cuboid_corners(box: Dict[str, Any]) -> np.ndarray:
+    """Return the eight yaw-oriented cuboid corners in LIDAR_TOP coordinates."""
+    center = np.asarray(box["center_xyz_m"], dtype=float)
+    width, length, height = (float(v) for v in box["size_wlh_m"])
+    yaw = float(box["yaw_rad"])
+    local = np.asarray(
+        [
+            [-length / 2, -width / 2, -height / 2],
+            [length / 2, -width / 2, -height / 2],
+            [length / 2, width / 2, -height / 2],
+            [-length / 2, width / 2, -height / 2],
+            [-length / 2, -width / 2, height / 2],
+            [length / 2, -width / 2, height / 2],
+            [length / 2, width / 2, height / 2],
+            [-length / 2, width / 2, height / 2],
+        ]
+    )
+    rotation = np.asarray(
+        [[math.cos(yaw), -math.sin(yaw), 0.0],
+         [math.sin(yaw), math.cos(yaw), 0.0],
+         [0.0, 0.0, 1.0]]
+    )
+    return local @ rotation.T + center
+
+
+def count_points_in_cuboid(points: np.ndarray, box: Dict[str, Any]) -> int:
+    """Count XYZ points inside a cuboid using its center, W/L/H and yaw."""
+    if points.size == 0:
+        return 0
+    center = np.asarray(box["center_xyz_m"], dtype=float)
+    width, length, height = (float(v) for v in box["size_wlh_m"])
+    yaw = float(box["yaw_rad"])
+    delta = points[:, :3] - center
+    cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
+    local_x = cos_yaw * delta[:, 0] + sin_yaw * delta[:, 1]
+    local_y = -sin_yaw * delta[:, 0] + cos_yaw * delta[:, 1]
+    inside = (
+        (np.abs(local_x) <= length / 2)
+        & (np.abs(local_y) <= width / 2)
+        & (np.abs(delta[:, 2]) <= height / 2)
+    )
+    return int(np.count_nonzero(inside))
+
+
+def inspect_box(points: np.ndarray, box: Dict[str, Any]) -> Dict[str, Any]:
+    """Return geometry and point-support QA signals for one box."""
+    reasons: List[str] = []
+    center = box.get("center_xyz_m", [])
+    size = box.get("size_wlh_m", [])
+    quat = box.get("rotation_wxyz", [])
+    try:
+        finite = all(math.isfinite(float(v)) for values in (center, size, quat) for v in values)
+        finite = finite and math.isfinite(float(box.get("yaw_rad")))
+    except (TypeError, ValueError):
+        finite = False
+    geometry_ok = len(center) == 3 and len(size) == 3 and len(quat) == 4 and finite
+    geometry_ok = geometry_ok and all(float(value) > 0 for value in size)
+    quat_norm = math.sqrt(sum(float(value) ** 2 for value in quat)) if len(quat) == 4 else 0.0
+    geometry_ok = geometry_ok and abs(quat_norm - 1.0) < 1e-3
+    if not geometry_ok:
+        reasons.append("Hình học không hợp lệ")
+        computed_points = 0
+    else:
+        computed_points = count_points_in_cuboid(points, box)
+    source_points = int(box.get("num_lidar_pts", 0) or 0)
+    if geometry_ok and computed_points == 0:
+        reasons.append("Cuboid không ôm điểm LiDAR")
+    difference = abs(computed_points - source_points)
+    if geometry_ok and source_points > 0 and difference > max(5, round(source_points * 0.65)):
+        reasons.append("Số điểm lệch metadata")
+    status = "Đạt" if not reasons else ("Lỗi" if not geometry_ok else "Cần xem")
+    return {
+        "annotation_token": box.get("annotation_token", ""),
+        "teaching_class": box.get("teaching_class", box.get("category", "unknown")),
+        "center_xyz_m": center,
+        "size_wlh_m": size,
+        "yaw_rad": box.get("yaw_rad"),
+        "source_points": source_points,
+        "computed_points": computed_points,
+        "geometry_ok": geometry_ok,
+        "status": status,
+        "reason": "; ".join(reasons) if reasons else "Geometry và point support hợp lệ",
+    }
+
+
+def inspect_teacher_frame(teacher_dir: Path, sample_token: str) -> Dict[str, Any]:
+    """Load one Teacher Pack frame and compute its QA summary."""
+    teacher_dir = Path(teacher_dir).resolve()
+    manifest = _read_json(teacher_dir / "manifest.json")
+    sample = next(
+        (row for row in manifest.get("samples", []) if row.get("sample_token") == sample_token),
+        None,
+    )
+    if sample is None:
+        raise ValueError(f"Sample token is not present in Teacher Pack: {sample_token}")
+    label = _read_json(teacher_dir / sample["label_file"])
+    lidar_path = teacher_dir.parent / "student" / sample["lidar_file"]
+    points = load_lidar_points(lidar_path)
+    box_results = [inspect_box(points, box) for box in label.get("boxes", [])]
+    passed = sum(row["status"] == "Đạt" for row in box_results)
+    review = sum(row["status"] == "Cần xem" for row in box_results)
+    failed = sum(row["status"] == "Lỗi" for row in box_results)
+    total = len(box_results)
+    return {
+        "sample": sample,
+        "label": label,
+        "points": points,
+        "boxes": label.get("boxes", []),
+        "box_results": box_results,
+        "point_count": int(points.shape[0]),
+        "box_count": total,
+        "passed_count": passed,
+        "review_count": review,
+        "failed_count": failed,
+        "camera_count": len(sample.get("cameras", [])),
+        "health_score": passed / total if total else 1.0,
+    }
+
+
+def teacher_samples(teacher_dir: Path) -> List[Dict[str, Any]]:
+    """Return the ordered sample rows available in a Teacher Pack."""
+    return _read_json(Path(teacher_dir) / "manifest.json").get("samples", [])

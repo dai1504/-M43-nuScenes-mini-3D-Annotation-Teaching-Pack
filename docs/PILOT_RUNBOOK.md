@@ -31,13 +31,13 @@ giai đoạn pilot.
 
 ## Review chéo
 
-| Người làm | Người review |
-|---|---|
-| TV1 | TV5 |
-| TV2 | TV1 |
-| TV3 | TV2 |
-| TV4 | TV3 |
-| TV5 | TV4 |
+| Người làm | Vai trò pilot | Người review |
+|---|---|---|
+| TV1 — Vũ Đức Toàn | chuẩn annotation và điều phối | TV4 — Hoàng Quang Trường |
+| TV2 — Nguyễn Đại | môi trường, quyền truy cập và upload | TV3 — Nguyễn Thanh Sơn |
+| TV3 — Nguyễn Thanh Sơn | camera context, lớp và trải nghiệm app | TV5 — Đặng Hoàng Gia |
+| TV4 — Hoàng Quang Trường | dữ liệu, checklist và chất lượng | TV2 — Nguyễn Đại |
+| TV5 — Đặng Hoàng Gia | cuboid 3D, LiDAR và thao tác CVAT | TV1 — Vũ Đức Toàn |
 
 Reviewer ghi tối đa ba lỗi quan trọng nhất theo các loại: `center`, `size`, `yaw`,
 `class`, `missing`, `duplicate`, `tool/import`. Sau review, annotator sửa lỗi và bấm

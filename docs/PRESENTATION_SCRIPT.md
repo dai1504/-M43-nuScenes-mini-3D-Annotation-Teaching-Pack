@@ -18,7 +18,7 @@ Student ZIP chứa point cloud và camera nhưng không có ground truth. Teache
 
 ## Slide 5 - Web app
 
-Web app cho phép chọn Mini hoặc Trainval, scene, số frame, số job và seed. Sau khi chạy, app hiển thị số frame, số cuboid, Import success, GT fidelity, phân bố lớp và khối lượng từng thành viên.
+Web app sử dụng nuScenes-mini đúng phạm vi đề án. Sau khi tạo pack, 3D QA Studio hiển thị point cloud và wireframe cuboid, tính lại point support rồi đánh dấu hộp Đạt, Cần xem hoặc Lỗi trước khi phát hành.
 
 ## Slide 6 - CVAT
 
@@ -34,7 +34,7 @@ Bộ chấm báo tổng GT, số sinh viên đã vẽ, số ghép đúng, số t
 
 ## Slide 9 - Nhóm 5 thành viên
 
-TV1 phụ trách tích hợp. TV2 phụ trách dữ liệu. TV3 phụ trách hình học. TV4 phụ trách CVAT và QA. TV5 phụ trách tài liệu, UX và đánh giá. Mỗi deliverable có một người review chéo.
+Nhóm phân công theo năng lực. Vũ Đức Toàn phụ trách Lead và vận hành annotation. Nguyễn Đại phụ trách Cloud DevOps và triển khai web. Nguyễn Thanh Sơn phụ trách Computer Vision, ứng dụng, scorer và phần trình bày. Hoàng Quang Trường phụ trách nền tảng dữ liệu, QA và điều phối tiến độ. Đặng Hoàng Gia phụ trách lõi 3D LiDAR, geometry và CVAT. Mỗi deliverable có một người review chéo phù hợp chuyên môn.
 
 ## Slide 10 - Kết luận
 

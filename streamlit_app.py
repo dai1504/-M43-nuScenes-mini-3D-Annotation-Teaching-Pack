@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 from pathlib import Path
 
 import altair as alt
+import numpy as np
 import pandas as pd
+import pydeck as pdk
 import streamlit as st
 
-from m43_pack.scorer import score_submission
-from m43_pack.web import (
+PROJECT_ROOT = Path(__file__).resolve().parent
+SRC_ROOT = PROJECT_ROOT / "src"
+if str(SRC_ROOT) not in sys.path:
+    sys.path.insert(0, str(SRC_ROOT))
+
+from m43_pack.qa import BOX_EDGES, cuboid_corners, inspect_teacher_frame, teacher_samples  # noqa: E402
+from m43_pack.scorer import score_submission  # noqa: E402
+from m43_pack.web import (  # noqa: E402
     create_teaching_run,
     discover_nuscenes_datasets,
     discover_trainval_parts,
@@ -19,11 +28,11 @@ from m43_pack.web import (
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_DATASET = PROJECT_ROOT / "data" / "nuscenes"
 DEFAULT_RUNS = PROJECT_ROOT / "artifacts" / "web_runs"
 DELIVERABLES = PROJECT_ROOT / "deliverables"
 VERIFIED_RUN = PROJECT_ROOT / "artifacts" / "web_runs" / "20261130-142140-7b6f90"
+DEMO_PACK = PROJECT_ROOT / "demo_data" / "pack"
 
 
 @st.cache_data(show_spinner=False)
@@ -34,6 +43,16 @@ def scan_dataset(path: str):
 @st.cache_data(show_spinner=False)
 def scan_trainval_parts(path: str):
     return discover_trainval_parts(Path(path))
+
+
+@st.cache_data(show_spinner=False)
+def scan_teacher_samples(path: str):
+    return teacher_samples(Path(path))
+
+
+@st.cache_data(show_spinner=False)
+def inspect_qa_frame(path: str, sample_token: str):
+    return inspect_teacher_frame(Path(path), sample_token)
 
 
 def readable_size(size: int) -> str:
@@ -199,8 +218,24 @@ st.markdown(
       .verified-line b {color:#f8fafc;font-size:.86rem;text-align:right;}
       .role-row {display:grid;grid-template-columns:80px 1.15fr 1.5fr;gap:1rem;padding:.7rem 0;border-bottom:1px solid #1e3043;align-items:start;}
       .role-row:last-child {border-bottom:0}.role-row strong {color:#c4b5fd}.role-row b {color:#e2e8f0;font-size:.85rem}.role-row span {color:#7f91a8;font-size:.78rem;line-height:1.45;}
+      .qa-hero {position:relative;overflow:hidden;padding:1.45rem 1.55rem;margin:.6rem 0 1rem;border-radius:20px;
+        border:1px solid rgba(34,211,238,.25);background-color:#091722;
+        background-image:linear-gradient(rgba(34,211,238,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(34,211,238,.035) 1px,transparent 1px);
+        background-size:24px 24px;box-shadow:inset 0 1px 0 rgba(255,255,255,.03);}
+      .qa-hero:after {content:"QA";position:absolute;right:1.3rem;top:-.8rem;color:rgba(34,211,238,.06);
+        font-size:7rem;font-weight:900;letter-spacing:-.08em;}
+      .qa-kicker {color:#67e8f9;font-size:.66rem;font-weight:900;letter-spacing:.18em;text-transform:uppercase;}
+      .qa-hero h3 {color:#f8fafc;font-size:1.45rem;margin:.42rem 0 .32rem;letter-spacing:-.025em;}
+      .qa-hero p {color:#8fa4b8;max-width:760px;margin:0;line-height:1.55;font-size:.86rem;}
+      .qa-strip {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.65rem;margin:.75rem 0 1rem;}
+      .qa-stat {padding:.9rem 1rem;border-radius:14px;background:#0a1621;border:1px solid #1e3447;}
+      .qa-stat span {display:block;color:#6f879a;font-size:.64rem;font-weight:850;letter-spacing:.11em;text-transform:uppercase;}
+      .qa-stat b {display:block;color:#f8fafc;font-size:1.35rem;margin:.24rem 0 0;}
+      .qa-stat.good b {color:#6ee7b7}.qa-stat.warn b {color:#fcd34d}.qa-stat.bad b {color:#fca5a5}
+      .qa-note {padding:.8rem 1rem;border-left:3px solid #22d3ee;background:rgba(34,211,238,.055);color:#9fb0c2;
+        font-size:.78rem;line-height:1.55;margin:.5rem 0 1rem;}
       code {color:#c4b5fd!important;background:#151f31!important;}
-      @media(max-width:760px){.hero{padding:26px 22px}.guide-grid,.report-grid{grid-template-columns:1fr}.hero-meta{gap:.7rem}.dataset-ribbon{grid-template-columns:repeat(2,1fr)}.score-ledger{grid-template-columns:repeat(2,1fr)}.role-row{grid-template-columns:64px 1fr}.role-row span{grid-column:2}}
+      @media(max-width:760px){.hero{padding:26px 22px}.guide-grid,.report-grid{grid-template-columns:1fr}.hero-meta{gap:.7rem}.dataset-ribbon{grid-template-columns:repeat(2,1fr)}.score-ledger{grid-template-columns:repeat(2,1fr)}.qa-strip{grid-template-columns:repeat(2,1fr)}.role-row{grid-template-columns:64px 1fr}.role-row span{grid-column:2}}
     </style>
     """,
     unsafe_allow_html=True,
@@ -231,8 +266,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-convert_tab, evaluate_tab, usage_tab, report_tab, presentation_tab = st.tabs(
-    ["◈  Converter", "◎  Chấm bài", "▤  Hướng dẫn", "◫  Báo cáo dự án", "▶  Thuyết trình"]
+convert_tab, qa_tab, evaluate_tab, usage_tab, report_tab, presentation_tab = st.tabs(
+    ["◈  Converter", "⌖  3D QA Studio", "◎  Chấm bài", "▤  Hướng dẫn", "◫  Báo cáo dự án", "▶  Thuyết trình"]
 )
 
 with convert_tab:
@@ -254,6 +289,16 @@ with convert_tab:
             "Phiên bản metadata",
             list(catalog) if catalog else ["Không tìm thấy"],
             disabled=not catalog,
+        )
+
+    if not catalog and DEMO_PACK.is_dir():
+        st.markdown(
+            """
+            <div class="info-strip"><strong>☁</strong><p><b>Cloud demo đang hoạt động.</b> Bộ dữ liệu
+            mô phỏng tích hợp sẵn dùng cho 3D QA Studio và bộ chấm. Để chạy converter với nuScenes-mini
+            thật, hãy clone dự án và đặt dataset vào <code>data/nuscenes</code>.</p></div>
+            """,
+            unsafe_allow_html=True,
         )
 
     submitted = False
@@ -437,11 +482,245 @@ with convert_tab:
                 with st.expander("Đường dẫn run"):
                     st.code(result["run_dir"], language=None)
 
+with qa_tab:
+    section_header(
+        "Quality control workspace",
+        "3D Quality Assurance Studio",
+        "Duyệt Teacher Ground Truth trên point cloud trước khi phát hành cho giảng viên và bộ chấm.",
+    )
+    st.markdown(
+        """
+        <div class="qa-hero">
+          <div class="qa-kicker">Teacher Pack · Release Gate</div>
+          <h3>Geometry đúng chưa đủ — cuboid phải thực sự ôm cụm điểm</h3>
+          <p>Studio tính lại point support cho từng hộp, phát hiện kích thước hoặc quaternion bất thường,
+          rồi hiển thị wireframe 3D để người phụ trách QA quyết định đạt, cần xem lại hay lỗi.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    generated = st.session_state.get("conversion")
+    verified_teacher = VERIFIED_RUN / "pack" / "teacher"
+    demo_teacher = DEMO_PACK / "teacher"
+    default_qa_teacher = (
+        Path(generated["pack_dir"]) / "teacher"
+        if generated
+        else demo_teacher
+        if demo_teacher.is_dir()
+        else verified_teacher
+        if verified_teacher.is_dir()
+        else PROJECT_ROOT / "pack" / "teacher"
+    )
+    if "qa_teacher_dir" not in st.session_state:
+        st.session_state["qa_teacher_dir"] = str(default_qa_teacher)
+    if Path(st.session_state["qa_teacher_dir"]).resolve() == demo_teacher.resolve():
+        st.caption("☁ Dữ liệu đang xem là point cloud mô phỏng, tương thích schema Teacher Pack và an toàn để trình diễn công khai.")
+    source_col, density_col = st.columns([2.1, 1])
+    with source_col:
+        qa_teacher_dir = st.text_input(
+            "Nguồn Teacher Pack",
+            key="qa_teacher_dir",
+            help="Thư mục chứa manifest.json và labels/. Point cloud được đọc từ student/ cùng run.",
+        )
+    with density_col:
+        point_budget = st.select_slider(
+            "Mật độ hiển thị",
+            options=[5_000, 10_000, 20_000, 40_000],
+            value=20_000,
+            format_func=lambda value: f"{value // 1000}K điểm",
+        )
+
+    try:
+        qa_samples = scan_teacher_samples(qa_teacher_dir)
+    except Exception as error:
+        qa_samples = []
+        st.error(f"Không thể mở Teacher Pack: {error}")
+
+    if qa_samples:
+        token_options = [row["sample_token"] for row in qa_samples]
+        token_labels = {
+            row["sample_token"]: f"Frame {index + 1:02d} · {row['sample_token'][:12]}… · {len(row.get('cameras', []))} camera"
+            for index, row in enumerate(qa_samples)
+        }
+        selected_token = st.selectbox(
+            "Frame cần kiểm tra",
+            token_options,
+            format_func=lambda token: token_labels[token],
+        )
+        try:
+            qa = inspect_qa_frame(qa_teacher_dir, selected_token)
+        except Exception as error:
+            qa = None
+            st.error(f"Không thể phân tích frame: {error}")
+
+        if qa:
+            st.markdown(
+                f"""
+                <div class="qa-strip">
+                  <div class="qa-stat"><span>LiDAR points</span><b>{qa['point_count']:,}</b></div>
+                  <div class="qa-stat"><span>GT cuboid</span><b>{qa['box_count']:,}</b></div>
+                  <div class="qa-stat good"><span>Đạt tự động</span><b>{qa['passed_count']:,}</b></div>
+                  <div class="qa-stat warn"><span>Cần xem</span><b>{qa['review_count']:,}</b></div>
+                  <div class="qa-stat bad"><span>Lỗi hình học</span><b>{qa['failed_count']:,}</b></div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            filter_left, filter_right, filter_score = st.columns([1.2, 1.2, 1])
+            all_classes = sorted({row["teaching_class"] for row in qa["box_results"]})
+            with filter_left:
+                selected_classes = st.multiselect(
+                    "Lớp cuboid",
+                    all_classes,
+                    default=all_classes,
+                    placeholder="Chọn lớp cần xem",
+                )
+            with filter_right:
+                selected_status = st.multiselect(
+                    "Trạng thái QA",
+                    ["Đạt", "Cần xem", "Lỗi"],
+                    default=["Đạt", "Cần xem", "Lỗi"],
+                )
+            with filter_score:
+                st.metric("QA health", f"{qa['health_score']:.1%}", help="Tỷ lệ cuboid vượt qua kiểm tra tự động")
+
+            visible_pairs = [
+                (box, result)
+                for box, result in zip(qa["boxes"], qa["box_results"])
+                if result["teaching_class"] in selected_classes and result["status"] in selected_status
+            ]
+            points = qa["points"]
+            if len(points) > point_budget:
+                indices = np.linspace(0, len(points) - 1, point_budget, dtype=int)
+                display_points = points[indices]
+            else:
+                display_points = points
+            intensities = display_points[:, 3]
+            high = float(np.percentile(intensities, 98)) if len(intensities) else 1.0
+            scaled = np.clip(intensities / max(high, 1e-6), 0, 1)
+            point_frame = pd.DataFrame(
+                {
+                    "x": display_points[:, 0],
+                    "y": display_points[:, 1],
+                    "z": display_points[:, 2],
+                    "r": (35 + 55 * scaled).astype(int),
+                    "g": (115 + 105 * scaled).astype(int),
+                    "b": (150 + 105 * scaled).astype(int),
+                }
+            )
+            class_palette = {
+                "car": [34, 211, 238], "truck": [251, 191, 36], "bus": [167, 139, 250],
+                "traffic_cone": [251, 113, 133], "construction_vehicle": [52, 211, 153],
+            }
+            status_palette = {"Đạt": [52, 211, 153], "Cần xem": [251, 191, 36], "Lỗi": [248, 113, 113]}
+            edge_rows, center_rows = [], []
+            for box, result in visible_pairs:
+                corners = cuboid_corners(box)
+                color = status_palette[result["status"]]
+                for start, end in BOX_EDGES:
+                    edge_rows.append({"path": [corners[start].tolist(), corners[end].tolist()], "color": color})
+                center_rows.append(
+                    {
+                        "position": [float(v) for v in box["center_xyz_m"]],
+                        "class": result["teaching_class"],
+                        "status": result["status"],
+                        "points": result["computed_points"],
+                        "color": class_palette.get(result["teaching_class"], [147, 197, 253]),
+                    }
+                )
+            layers = [
+                pdk.Layer(
+                    "PointCloudLayer",
+                    point_frame,
+                    get_position="[x, y, z]",
+                    get_color="[r, g, b, 150]",
+                    point_size=2,
+                    coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
+                    pickable=False,
+                ),
+                pdk.Layer(
+                    "PathLayer",
+                    edge_rows,
+                    get_path="path",
+                    get_color="color",
+                    get_width=3,
+                    width_units="pixels",
+                    coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
+                    pickable=False,
+                ),
+                pdk.Layer(
+                    "ScatterplotLayer",
+                    center_rows,
+                    get_position="position",
+                    get_fill_color="color",
+                    get_radius=0.22,
+                    radius_units="meters",
+                    coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
+                    pickable=True,
+                ),
+            ]
+            deck = pdk.Deck(
+                layers=layers,
+                views=[pdk.View(type="OrbitView", controller=True)],
+                initial_view_state=pdk.ViewState(target=[0, 0, 0], zoom=5.2, rotation_x=58, rotation_orbit=-35),
+                tooltip={"html": "<b>{class}</b><br/>QA: {status}<br/>Points in box: {points}"},
+                map_style=None,
+            )
+            st.pydeck_chart(deck, use_container_width=True, height=610)
+            st.markdown(
+                '<div class="qa-note"><b>Điều khiển:</b> kéo để xoay · cuộn để zoom · rê chuột lên tâm hộp để xem lớp và số điểm. '
+                'Wireframe xanh = đạt, vàng = cần xem, đỏ = lỗi hình học.</div>',
+                unsafe_allow_html=True,
+            )
+
+            qa_rows = []
+            for row in qa["box_results"]:
+                if row["teaching_class"] not in selected_classes or row["status"] not in selected_status:
+                    continue
+                center = row["center_xyz_m"]
+                size = row["size_wlh_m"]
+                qa_rows.append(
+                    {
+                        "Trạng thái": row["status"],
+                        "Lớp": row["teaching_class"],
+                        "Tâm X/Y/Z": " · ".join(f"{float(v):.2f}" for v in center),
+                        "W/L/H": " · ".join(f"{float(v):.2f}" for v in size),
+                        "Điểm metadata": row["source_points"],
+                        "Điểm tính lại": row["computed_points"],
+                        "Nhận xét": row["reason"],
+                    }
+                )
+            st.markdown("#### QA inspector · từng cuboid")
+            st.dataframe(qa_rows, use_container_width=True, hide_index=True)
+            qa_export = {
+                "sample_token": selected_token,
+                "point_count": qa["point_count"],
+                "box_count": qa["box_count"],
+                "passed_count": qa["passed_count"],
+                "review_count": qa["review_count"],
+                "failed_count": qa["failed_count"],
+                "health_score": qa["health_score"],
+                "boxes": qa["box_results"],
+            }
+            st.download_button(
+                "Tải QA report của frame",
+                json.dumps(qa_export, ensure_ascii=False, indent=2),
+                f"qa-{selected_token}.json",
+                "application/json",
+                use_container_width=True,
+            )
+
 with evaluate_tab:
     section_header("Evaluation studio", "Chấm bài cuboid 3D", "So sánh bài nộp với Teacher Ground Truth bằng class và khoảng cách tâm cuboid.")
     st.markdown('<div class="info-strip"><strong>◎</strong><p>ZIP bài nộp cần chứa các file <code>&lt;sample_token&gt;.json</code>. Bộ chấm ghép cuboid cùng class trong ngưỡng tâm đã chọn.</p></div>', unsafe_allow_html=True)
     generated = st.session_state.get("conversion")
-    default_teacher = Path(generated["pack_dir"]) / "teacher" if generated else PROJECT_ROOT / "pack" / "teacher"
+    default_teacher = (
+        Path(generated["pack_dir"]) / "teacher"
+        if generated
+        else DEMO_PACK / "teacher"
+        if (DEMO_PACK / "teacher").is_dir()
+        else PROJECT_ROOT / "pack" / "teacher"
+    )
     if "teacher_dir" not in st.session_state:
         st.session_state["teacher_dir"] = str(default_teacher)
     with st.container(border=True):
@@ -513,8 +792,8 @@ with usage_tab:
         <div class="guide-grid">
           <div class="guide-card"><div class="num">BƯỚC 01 · DATASET</div><h3>Chuẩn bị nuScenes</h3><p>Giải nén metadata và các gói LiDAR, camera vào cùng thư mục <code>data/nuscenes</code>. App tự nhận diện Mini và Trainval.</p></div>
           <div class="guide-card"><div class="num">BƯỚC 02 · CONVERT</div><h3>Tạo Teaching Pack</h3><p>Chọn phiên bản, scene, số frame, số job và seed. App tạo Student ZIP, Teacher Pack, nhãn và file phân công.</p></div>
-          <div class="guide-card"><div class="num">BƯỚC 03 · CVAT</div><h3>Tạo task 3D</h3><p>Nạp Student ZIP vào CVAT. Kiểm tra mỗi frame có point cloud và tối đa sáu ảnh camera liên quan trước khi giao job.</p></div>
-          <div class="guide-card"><div class="num">BƯỚC 04 · ANNOTATE</div><h3>Vẽ cuboid</h3><p>Sinh viên chọn đúng lớp, đặt tâm, kích thước và yaw theo cụm điểm. Teacher Pack không chia sẻ cho sinh viên.</p></div>
+          <div class="guide-card"><div class="num">BƯỚC 03 · 3D QA</div><h3>Duyệt Teacher Ground Truth</h3><p>Mở 3D QA Studio, chọn frame và xử lý các cuboid màu vàng hoặc đỏ trước khi phát hành Teacher Pack.</p></div>
+          <div class="guide-card"><div class="num">BƯỚC 04 · CVAT</div><h3>Tạo task và gán nhãn</h3><p>Nạp Student ZIP, kiểm tra point cloud cùng sáu camera. Sinh viên vẽ cuboid; Teacher Pack không được chia sẻ.</p></div>
           <div class="guide-card"><div class="num">BƯỚC 05 · EXPORT</div><h3>Xuất bài nộp</h3><p>Đóng gói các file <code>&lt;sample_token&gt;.json</code> thành ZIP. Tên token phải giữ nguyên để bộ chấm ghép đúng frame.</p></div>
           <div class="guide-card"><div class="num">BƯỚC 06 · SCORE</div><h3>Đọc báo cáo chấm</h3><p>Ưu tiên tổng GT, số đã vẽ, số ghép đúng, số thiếu và số dư. Sau đó dùng precision, recall và sai số tâm để giải thích chất lượng.</p></div>
         </div>
@@ -536,14 +815,14 @@ with report_tab:
     section_header("Project report", "Báo cáo dự án M43", "Tóm tắt đúng yêu cầu đầu ra, kiến trúc, kết quả đã kiểm chứng và phần việc của nhóm 5 thành viên.")
     st.markdown(
         '<p class="report-lead">Dự án xây dựng một pipeline học liệu cho bài gán nhãn cuboid 3D. '
-        'Pipeline nhận dữ liệu nuScenes, chuyển LiDAR sang định dạng CVAT, ghép ngữ cảnh camera, '
+        'Pipeline nhận subset nuScenes-mini, chuyển LiDAR sang định dạng CVAT, ghép ngữ cảnh camera, '
         'giữ riêng ground truth cho giảng viên và cung cấp bộ chấm định lượng.</p>',
         unsafe_allow_html=True,
     )
     st.markdown(
         """
         <div class="report-grid">
-          <div class="report-card"><span>Đầu vào</span><h3>nuScenes Mini và Trainval</h3><p>Metadata, LIDAR_TOP, sáu camera, calibration và annotation gốc.</p></div>
+          <div class="report-card"><span>Đầu vào đề án</span><h3>nuScenes Mini · v1.0-mini</h3><p>Metadata, LIDAR_TOP, sáu camera, calibration và annotation gốc của subset mini.</p></div>
           <div class="report-card"><span>Đầu ra bắt buộc</span><h3>Student, Teacher, Converter</h3><p>Student ZIP cho CVAT, Teacher GT, labels, assignments, validator, scorer và hướng dẫn.</p></div>
           <div class="report-card"><span>Giá trị đo</span><h3>Import success và GT fidelity</h3><p>Kiểm tra asset/checksum và tính hợp lệ của ground truth sau biến đổi tọa độ.</p></div>
         </div>
@@ -571,15 +850,15 @@ with report_tab:
             st.markdown("#### Phân công nhóm 5 thành viên")
             st.markdown(
                 """
-                <div class="role-row"><strong>TV1</strong><b>Lead và tích hợp</b><span>Scope, cấu hình, release và demo cuối.</span></div>
-                <div class="role-row"><strong>TV2</strong><b>Dữ liệu</b><span>Loader, subset, camera asset và data card.</span></div>
-                <div class="role-row"><strong>TV3</strong><b>Hình học</b><span>Biến đổi tọa độ, quaternion và kiểm thử fidelity.</span></div>
-                <div class="role-row"><strong>TV4</strong><b>CVAT và QA</b><span>Exporter PCD, task, validator và kiểm thử import.</span></div>
-                <div class="role-row"><strong>TV5</strong><b>Giảng dạy và UX</b><span>Hướng dẫn, rubric, scorer, báo cáo và slide.</span></div>
+                <div class="role-row"><strong>TV1 · Vũ Đức Toàn</strong><b>Lead và Annotation Operations</b><span>Scope, rubric, pilot, release và demo.</span></div>
+                <div class="role-row"><strong>TV2 · Nguyễn Đại</strong><b>Cloud DevOps và Web Delivery</b><span>CI/CD, môi trường, đóng gói và triển khai.</span></div>
+                <div class="role-row"><strong>TV3 · Nguyễn Thanh Sơn</strong><b>Computer Vision và Application</b><span>Web app, scorer, visual QA và trình bày.</span></div>
+                <div class="role-row"><strong>TV4 · Hoàng Quang Trường</strong><b>Data Platform, QA và Project Operations</b><span>Loader mini, validator và QA automation.</span></div>
+                <div class="role-row"><strong>TV5 · Đặng Hoàng Gia</strong><b>3D LiDAR và CVAT Technical Lead</b><span>Geometry, PCD, calibration và exporter.</span></div>
                 """,
                 unsafe_allow_html=True,
             )
-    st.info("Giới hạn hiện tại: GT fidelity kiểm tra schema và hình học; nhóm vẫn cần duyệt trực quan cuboid trong CVAT trước khi phát hành chính thức.")
+    st.info("3D QA Studio bổ sung point-support và duyệt trực quan; quyết định phát hành Teacher Pack vẫn cần người phụ trách QA xác nhận.")
     report_docx = DELIVERABLES / "M43_Project_Report.docx"
     report_md = PROJECT_ROOT / "docs" / "PROJECT_REPORT.md"
     dl1, dl2 = st.columns(2)
@@ -597,7 +876,7 @@ with presentation_tab:
         <div class="guide-grid">
           <div class="guide-card"><div class="num">PHÚT 00–01 · BÀI TOÁN</div><h3>Yêu cầu của đề án</h3><p>Nêu bốn đầu ra: Student, Teacher, converter và instructions; hai KPI là Import success và GT fidelity.</p></div>
           <div class="guide-card"><div class="num">PHÚT 01–03 · KIẾN TRÚC</div><h3>Luồng chuyển đổi</h3><p>Giải thích Global sang Ego sang LIDAR_TOP, PCD XYZI và sáu camera có calibration.</p></div>
-          <div class="guide-card"><div class="num">PHÚT 03–06 · DEMO</div><h3>Web app và CVAT</h3><p>Chạy converter với 10 frame, tải Student ZIP, mở task 33 và đổi giữa LiDAR với related images.</p></div>
+          <div class="guide-card"><div class="num">PHÚT 03–06 · DEMO</div><h3>Converter, 3D QA và CVAT</h3><p>Tạo pack 10 frame, kiểm tra cuboid trong 3D QA Studio rồi mở task 33 với LiDAR và related images.</p></div>
           <div class="guide-card"><div class="num">PHÚT 06–08 · ĐO LƯỜNG</div><h3>Kết quả kiểm chứng</h3><p>Trình bày 123 cuboid, 60 ảnh camera, Import success 100% và GT fidelity 100%.</p></div>
           <div class="guide-card"><div class="num">PHÚT 08–09 · NHÓM</div><h3>Phân công 5 thành viên</h3><p>Cho thấy mỗi người có deliverable riêng và có review chéo, thay vì chia đều nhưng không có owner.</p></div>
           <div class="guide-card"><div class="num">PHÚT 09–10 · KẾT LUẬN</div><h3>Giá trị và giới hạn</h3><p>Nhấn mạnh pipeline tái lập, chống lộ GT và chấm định lượng; nêu rõ vẫn cần QA trực quan.</p></div>
