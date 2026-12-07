@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080d10">
+  <title>M43 — nuScenes-mini → 3D Annotation Teaching Pack</title>
+  <style>
+    :root{
+      --bg:#080d10;--panel:#10181d;--panel2:#152128;--ink:#eef6f5;--muted:#8ea2a8;
+      --line:#24353d;--cyan:#42e8f5;--lime:#a8ef62;--amber:#ffc857;--red:#ff6b6b;
+      --display:"Aptos Display","Bahnschrift","Segoe UI Variable",sans-serif;
+      --body:"Aptos","Segoe UI Variable",sans-serif;--mono:"JetBrains Mono","SFMono-Regular",monospace;
+    }
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#020506;color:var(--ink);font-family:var(--body)}
+    button{font:inherit}.deck{position:fixed;inset:0;margin:auto;width:min(100vw,177.777vh);height:min(100vh,56.25vw);overflow:hidden;background:var(--bg);box-shadow:0 0 80px #000}
+    .slide{position:absolute;inset:0;display:grid;grid-template-rows:auto 1fr auto;padding:5.4% 6.5% 4.3%;opacity:0;visibility:hidden;transform:translateX(3%);transition:.45s cubic-bezier(.2,.75,.2,1);overflow:hidden;background:
+      radial-gradient(circle at 86% 16%,rgba(66,232,245,.08),transparent 25%),
+      linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px),var(--bg);background-size:auto,32px 32px,32px 32px,auto}
+    .slide::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.18;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.18'/%3E%3C/svg%3E")}
+    .slide.active{opacity:1;visibility:visible;transform:none;z-index:2}.slide.past{transform:translateX(-3%)}
+    .kicker{font:700 clamp(9px,1vw,15px)/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--cyan);display:flex;align-items:center;gap:10px}.kicker::before{content:"";width:22px;height:2px;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
+    h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--display);letter-spacing:-.035em}h2{font-size:clamp(28px,4.4vw,68px);line-height:.98;max-width:1100px}h3{font-size:clamp(17px,2vw,31px);line-height:1.08}.lead{font-size:clamp(14px,1.55vw,24px);line-height:1.45;color:#b7c6ca;max-width:950px}.accent{color:var(--lime)}.cyan{color:var(--cyan)}.amber{color:var(--amber)}
+    .head{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center}.slide-no{font:700 clamp(9px,.9vw,14px)/1 var(--mono);color:#62767d;letter-spacing:.12em}
+    .content{position:relative;z-index:2;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(14px,2vw,28px)}
+    .footer{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:end;color:#62767d;font:600 clamp(8px,.8vw,12px)/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+    .brand{color:#9bb0b6}.brand b{color:var(--cyan)}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:clamp(18px,3vw,50px);align-items:center}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,1.4vw,22px)}.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(9px,1.2vw,18px)}
+    .card{position:relative;padding:clamp(14px,1.8vw,28px);border:1px solid var(--line);background:linear-gradient(145deg,rgba(20,31,37,.92),rgba(10,16,20,.92));border-radius:4px;overflow:hidden}.card::before{content:"";position:absolute;left:0;top:0;width:3px;height:42%;background:var(--cyan)}.card.lime::before{background:var(--lime)}.card.amber::before{background:var(--amber)}.card.red::before{background:var(--red)}
+    .card span{display:block;margin-bottom:12px;color:var(--muted);font:700 clamp(8px,.85vw,13px)/1 var(--mono);letter-spacing:.12em;text-transform:uppercase}.card p{margin-top:9px;color:#a9babf;font-size:clamp(11px,1vw,16px);line-height:1.42}.card strong{font-size:clamp(23px,3.4vw,52px);font-family:var(--display)}
+    .tag{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid #2a444d;background:#0b1519;border-radius:999px;font:700 clamp(8px,.8vw,12px)/1 var(--mono);color:#b9ced3}.tag i{width:6px;height:6px;border-radius:50%;background:var(--lime);box-shadow:0 0 9px var(--lime)}
+    .reveal>*{opacity:0;transform:translateY(18px)}.active .reveal>*{animation:up .55s both}.active .reveal>*:nth-child(2){animation-delay:.08s}.active .reveal>*:nth-child(3){animation-delay:.16s}.active .reveal>*:nth-child(4){animation-delay:.24s}.active .reveal>*:nth-child(5){animation-delay:.32s}.active .reveal>*:nth-child(6){animation-delay:.4s}@keyframes up{to{opacity:1;transform:none}}
+    .hero-title{font-size:clamp(46px,7.1vw,108px);line-height:.86;max-width:1060px}.hero-title em{font-style:normal;color:transparent;-webkit-text-stroke:1px var(--cyan);text-shadow:0 0 30px rgba(66,232,245,.16)}
+    .laser{position:absolute;right:-5%;top:18%;width:53%;height:1px;background:linear-gradient(90deg,transparent,var(--cyan),transparent);box-shadow:0 0 18px var(--cyan);transform:rotate(-18deg);opacity:.55}.orb{position:absolute;right:4%;bottom:3%;width:34vw;max-width:510px;aspect-ratio:1;border:1px solid #18323a;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 23px,rgba(66,232,245,.08) 24px 25px);animation:spin 24s linear infinite}.orb::before,.orb::after{content:"";position:absolute;inset:21%;border:1px dashed #2b5962;border-radius:50%}.orb::after{inset:44%;background:var(--cyan);box-shadow:0 0 24px var(--cyan)}@keyframes spin{to{transform:rotate(360deg)}}
+    .problem{display:grid;grid-template-columns:1.2fr .8fr;gap:5%;align-items:center}.faults{display:grid;gap:12px}.fault{display:grid;grid-template-columns:56px 1fr;gap:14px;padding:14px;border-left:1px solid var(--line)}.fault b{font:700 12px var(--mono);color:var(--red)}.fault p{font-size:clamp(12px,1.15vw,18px);color:#b6c6ca;line-height:1.35}
+    .pipeline{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;align-items:stretch}.node{position:relative;min-height:135px;padding:18px 14px;border:1px solid var(--line);background:#0d1519;display:flex;flex-direction:column;justify-content:space-between}.node:not(:last-child)::after{content:"→";position:absolute;right:-19px;top:46%;z-index:3;color:var(--cyan);font:700 20px var(--mono)}.node b{font:700 clamp(10px,1vw,15px) var(--mono);color:var(--cyan)}.node strong{font-size:clamp(14px,1.45vw,22px)}.node small{color:var(--muted);line-height:1.35}
+    .tool-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.tool{padding:18px;border:1px solid var(--line);background:#0c1317}.tool b{font:700 11px var(--mono);color:var(--cyan)}.tool h3{margin:10px 0 6px}.tool p{color:var(--muted);font-size:clamp(10px,.95vw,15px);line-height:1.35}
+    .viewer{position:relative;height:min(50vh,420px);border:1px solid #2b414a;background:radial-gradient(circle at 52% 50%,#16232a,#070b0d 67%);overflow:hidden}.viewer canvas{width:100%;height:100%;display:block}.viewer-ui{position:absolute;inset:14px;display:flex;justify-content:space-between;align-items:start;pointer-events:none}.viewer-ui span{padding:8px 10px;border:1px solid #2b414a;background:rgba(7,13,16,.82);font:700 10px var(--mono);color:#a9bec4}.axis{position:absolute;bottom:20px;left:20px;font:700 10px var(--mono);line-height:1.65}.axis .x{color:var(--red)}.axis .y{color:var(--lime)}.axis .z{color:#72a7ff}
+    .track{position:relative;height:330px;border:1px solid var(--line);background:radial-gradient(circle at 50% 50%,#142229,#091013 65%);overflow:hidden}.track svg{width:100%;height:100%}.dash{stroke-dasharray:8 9;animation:dash 8s linear infinite}@keyframes dash{to{stroke-dashoffset:-150}}
+    .sync{display:grid;grid-template-columns:1fr 90px 1fr;align-items:center;gap:20px}.server{padding:30px;border:1px solid var(--line);background:#0d1519}.server h3{margin-bottom:14px}.server ul{margin:0;padding-left:18px;color:#a8bac0;line-height:1.7}.sync-arrow{text-align:center;color:var(--cyan);font:700 35px var(--mono);animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{filter:drop-shadow(0 0 12px var(--cyan));transform:scale(1.08)}}
+    .bars{display:grid;gap:10px}.bar{display:grid;grid-template-columns:100px 1fr 42px;gap:12px;align-items:center;font:700 11px var(--mono);color:#9eb0b6}.bar i{display:block;height:10px;width:var(--w);background:linear-gradient(90deg,var(--cyan),var(--lime));box-shadow:0 0 12px rgba(66,232,245,.25);transform-origin:left;transform:scaleX(0)}.active .bar i{animation:grow .8s .25s both}@keyframes grow{to{transform:scaleX(1)}}
+    .scoreflow{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:22px;align-items:center}.scorebox{padding:24px;border:1px solid var(--line);background:#0d1519}.scorebox h3{color:var(--cyan);margin-bottom:12px}.scorebox p{color:var(--muted);line-height:1.5}.ledger{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.ledger div{padding:14px;border:1px solid var(--line);background:#10191e}.ledger b{display:block;font:700 clamp(22px,3vw,46px) var(--display)}.ledger span{font:700 9px var(--mono);color:var(--muted);text-transform:uppercase}
+    .team{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.person{padding:18px 14px;border-top:2px solid var(--c);background:#0d1519;min-height:250px}.person .num{font:700 10px var(--mono);color:var(--c)}.person h3{margin:14px 0 5px}.person small{color:#748990}.person p{margin-top:22px;color:#a5b6bb;font-size:clamp(10px,.92vw,14px);line-height:1.45}
+    .close{display:grid;grid-template-columns:1.3fr .7fr;gap:5%;align-items:center}.checklist{display:grid;gap:12px}.check{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}.check b{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--lime);color:var(--lime);font:700 12px var(--mono)}.check span{font-size:clamp(12px,1.15vw,18px)}
+    .notes{display:none;position:fixed;z-index:50;left:5%;right:5%;bottom:7%;max-height:32%;overflow:auto;padding:18px 22px;border:1px solid #40545c;background:rgba(4,8,10,.95);box-shadow:0 20px 60px #000;color:#d9e5e7;font-size:16px;line-height:1.5}.show-notes .slide.active .notes{display:block}
+    .progress{position:fixed;z-index:80;left:0;top:0;height:3px;width:0;background:linear-gradient(90deg,var(--cyan),var(--lime));box-shadow:0 0 16px var(--cyan);transition:.35s}.nav{position:fixed;z-index:90;right:22px;bottom:18px;display:flex;align-items:center;gap:8px}.nav button{width:36px;height:36px;border:1px solid #2a3c44;background:rgba(7,13,16,.84);color:#d9e7e9;cursor:pointer}.nav button:hover{border-color:var(--cyan);color:var(--cyan)}.counter{padding:0 8px;font:700 11px var(--mono);color:#788c93}
+    .help{position:fixed;z-index:90;left:18px;bottom:18px;font:600 9px var(--mono);color:#52666d;letter-spacing:.08em}.overview .deck{position:relative;width:100%;height:auto;overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:15px;padding:15px;background:#050809}.overview body,.overview{overflow:auto}.overview .slide{position:relative;visibility:visible;opacity:1;transform:none;aspect-ratio:16/9;padding:5%;cursor:pointer}.overview .slide .content{transform:scale(.72)}.overview .nav,.overview .help,.overview .progress{display:none}
+    @media(max-width:760px){.grid3,.grid4,.tool-grid{grid-template-columns:repeat(2,1fr)}.team{grid-template-columns:repeat(3,1fr)}.pipeline{grid-template-columns:repeat(3,1fr)}.node::after{display:none}.slide{padding:6%}.help{display:none}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+    @media print{html,body{overflow:visible;background:#fff}.deck{position:static;width:100%;height:auto}.slide{position:relative;visibility:visible;opacity:1;transform:none;page-break-after:always;width:100vw;height:56.25vw}.nav,.help,.progress{display:none}}
+  </style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<main class="deck" id="deck" aria-live="polite">
+  <section class="slide active" data-title="Mở đầu">
+    <header class="head"><div class="kicker">M43 · Teaching Pack</div><div class="slide-no">01 / 12</div></header>
+    <div class="content reveal">
+      <div class="laser"></div><div class="orb" aria-hidden="true"></div>
+      <h1 class="hero-title">nuScenes-mini<br><em>→ CVAT 3D</em></h1>
+      <p class="lead">Một bộ dữ liệu. Hai vai trò Student / Teacher. Một vòng kiểm định từ converter đến chấm bài.</p>
+      <div><span class="tag"><i></i> 3D Annotation · Tracking · Quality Assurance</span></div>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / GROUP 5</span><span>07.12.2026</span></footer>
+    <aside class="notes">Mở đầu bằng kết quả: nhóm không chỉ đổi định dạng mà tạo toàn bộ vòng đời học liệu 3D.</aside>
+  </section>
+
+  <section class="slide" data-title="Bài toán">
+    <header class="head"><div class="kicker">01 · Problem</div><div class="slide-no">02 / 12</div></header>
+    <div class="content problem">
+      <div class="reveal"><h2>Không chỉ là<br><span class="accent">đổi định dạng.</span></h2><p class="lead">Sai một phép biến đổi, cuboid rời khỏi point cloud. Đóng gói thiếu, CVAT mất camera. Trộn artifact, sinh viên thấy đáp án.</p></div>
+      <div class="faults reveal">
+        <div class="fault"><b>01</b><p>Metadata phân tán giữa scene, sample, sensor, pose và annotation.</p></div>
+        <div class="fault"><b>02</b><p>Ground truth nằm ở Global; CVAT cần hình học trong LIDAR_TOP.</p></div>
+        <div class="fault"><b>03</b><p>LiDAR và sáu camera phải cùng frame, đúng calibration.</p></div>
+        <div class="fault"><b>04</b><p>Teacher Ground Truth phải tách khỏi gói giao sinh viên.</p></div>
+      </div>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / WHY</span><span>Geometry · Packaging · Privacy</span></footer>
+    <aside class="notes">Nhấn mạnh ba nhóm rủi ro: hình học, dữ liệu đa cảm biến và bảo mật đáp án.</aside>
+  </section>
+
+  <section class="slide" data-title="Đầu ra">
+    <header class="head"><div class="kicker">02 · Deliverables</div><div class="slide-no">03 / 12</div></header>
+    <div class="content reveal"><h2>Bốn đầu ra bắt buộc.<br><span class="cyan">Một bộ bàn giao hoàn chỉnh.</span></h2>
+      <div class="grid4">
+        <article class="card"><span>01 / Student</span><h3>CVAT ZIP</h3><p>PCD XYZI, 6 camera, calibration; không có ground truth.</p></article>
+        <article class="card lime"><span>02 / Teacher</span><h3>Ground Truth</h3><p>Cuboid LIDAR_TOP theo sample token để hướng dẫn và chấm.</p></article>
+        <article class="card amber"><span>03 / Converter</span><h3>Reproducible</h3><p>Scene, frame, seed, checksum và conversion report.</p></article>
+        <article class="card red"><span>04 / Instructions</span><h3>Operate & Grade</h3><p>Thiết lập, QA, tạo task, giao job, nộp và chấm bài.</p></article>
+      </div>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / OUTPUT</span><span>Student · Teacher · Converter · Instructions</span></footer>
+    <aside class="notes">Đây là slide đối chiếu trực tiếp với yêu cầu đề bài. Nói rõ Student không chứa GT.</aside>
+  </section>
+
+  <section class="slide" data-title="Pipeline">
+    <header class="head"><div class="kicker">03 · Architecture</div><div class="slide-no">04 / 12</div></header>
+    <div class="content reveal"><h2>Từ <span class="amber">TGZ</span> tới task 3D<br>trong một pipeline.</h2>
+      <div class="pipeline">
+        <div class="node"><b>INGEST</b><strong>TGZ / ZIP</strong><small>Tự tìm v1.0-*/scene.json</small></div>
+        <div class="node"><b>SELECT</b><strong>Scene + Frame</strong><small>Random · Sequence · Smart</small></div>
+        <div class="node"><b>CONVERT</b><strong>PCD XYZI</strong><small>LiDAR 5 fields → 4 fields</small></div>
+        <div class="node"><b>ALIGN</b><strong>6 Cameras</strong><small>Intrinsic + extrinsic</small></div>
+        <div class="node"><b>TRANSFORM</b><strong>GT → LiDAR</strong><small>Global → Ego → Sensor</small></div>
+        <div class="node"><b>DELIVER</b><strong>CVAT + QA</strong><small>5 jobs + scoring</small></div>
+      </div>
+      <p class="lead"><span class="cyan">p</span><sub>lidar</sub> = R<sub>lidar</sub><sup>−1</sup>(R<sub>ego</sub><sup>−1</sup>(p<sub>global</sub> − t<sub>ego</sub>) − t<sub>lidar</sub>)</p>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / PIPELINE</span><span>+X Right · +Y Front · +Z Up</span></footer>
+    <aside class="notes">Giải thích ngắn luồng sáu bước. Công thức thể hiện hai lần đổi hệ, không cần đi sâu đại số.</aside>
+  </section>
+
+  <section class="slide" data-title="Web app">
+    <header class="head"><div class="kicker">04 · Product</div><div class="slide-no">05 / 12</div></header>
+    <div class="content reveal"><h2>Sáu công cụ.<br><span class="accent">Không có tab thừa.</span></h2>
+      <div class="tool-grid">
+        <article class="tool"><b>01</b><h3>Converter</h3><p>Upload archive, chọn subset, tạo teaching pack.</p></article>
+        <article class="tool"><b>02</b><h3>3D QA Studio</h3><p>Point support, review queue và release gate.</p></article>
+        <article class="tool"><b>03</b><h3>Tracking Lab</h3><p>Trajectory, instance_token và ID switch.</p></article>
+        <article class="tool"><b>04</b><h3>GT Compare</h3><p>Chồng Student/Teacher, tìm thiếu và dư.</p></article>
+        <article class="tool"><b>05</b><h3>Chấm bài</h3><p>Đếm cuboid, precision, recall, geometry error.</p></article>
+        <article class="tool"><b>06</b><h3>CVAT Sync</h3><p>Tạo project/task, 11 label, 5 job, round-trip.</p></article>
+      </div>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / WEB APP</span><span>Tools only · Docs outside app</span></footer>
+    <aside class="notes">Bốn mục Team, Guide, Report, Presentation đã được đưa ra khỏi app và giữ trong hồ sơ bàn giao.</aside>
+  </section>
+
+  <section class="slide" data-title="3D QA">
+    <header class="head"><div class="kicker">05 · Quality Gate</div><div class="slide-no">06 / 12</div></header>
+    <div class="content grid2">
+      <div class="reveal"><h2>QA hình học<br><span class="cyan">trước phát hành.</span></h2><p class="lead">Canvas 3D không phụ thuộc WebGL. Reviewer xoay, zoom, đổi góc nhìn, đọc point support và duyệt hàng đợi P0–P3.</p><div><span class="tag"><i></i> Release = Validator + Human confirmation</span></div></div>
+      <div class="viewer"><canvas id="lidarCanvas" aria-label="Mô phỏng point cloud và cuboid"></canvas><div class="viewer-ui"><span>CVAT STYLE 3D</span><span>34,656 points · 11 boxes</span></div><div class="axis"><div class="x">X · RIGHT</div><div class="y">Y · FRONT</div><div class="z">Z · UP</div></div></div>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / QA</span><span>Point support · Difficulty · Release Gate</span></footer>
+    <aside class="notes">Chỉ vào mô phỏng: hộp xanh đạt, vàng cần xem. KPI 100% vẫn cần người xác nhận.</aside>
+  </section>
+
+  <section class="slide" data-title="Tracking">
+    <header class="head"><div class="kicker">06 · Temporal Intelligence</div><div class="slide-no">07 / 12</div></header>
+    <div class="content grid2">
+      <div class="track"><svg viewBox="0 0 620 330" role="img" aria-label="Quỹ đạo tracking 3D"><g fill="none"><path d="M40 270 C130 245,160 190,230 205 S360 260,440 170 S540 80,590 70" stroke="#42e8f5" stroke-width="3" class="dash"/><path d="M25 90 C130 100,180 160,270 125 S420 45,590 135" stroke="#a8ef62" stroke-width="3" class="dash"/></g><g fill="#42e8f5"> <circle cx="40" cy="270" r="6"/><circle cx="230" cy="205" r="6"/><circle cx="440" cy="170" r="6"/><circle cx="590" cy="70" r="6"/></g><g fill="#a8ef62"><circle cx="25" cy="90" r="6"/><circle cx="270" cy="125" r="6"/><circle cx="590" cy="135" r="6"/></g><g fill="#73868c" font-family="monospace" font-size="11"><text x="48" y="292">instance A</text><text x="35" y="78">instance B</text></g></svg></div>
+      <div class="reveal"><h2>Theo dõi<br><span class="accent">qua thời gian.</span></h2><p class="lead">`instance_token` nối cùng phương tiện qua frame. Submission được ghép với GT để phát hiện ID switch.</p><div class="grid2"><div class="card"><span>Tracking</span><strong>Trajectory</strong><p>Quãng đường và vận tốc trung bình.</p></div><div class="card lime"><span>Curriculum</span><strong>D / M / K</strong><p>Chọn frame theo độ khó, không chọn ngẫu nhiên.</p></div></div></div>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / TRACKING</span><span>instance_token · ID switch · Smart frame</span></footer>
+    <aside class="notes">Tính năng này giúp đề án thể hiện đủ hai vế “Tracking và 3D”.</aside>
+  </section>
+
+  <section class="slide" data-title="CVAT API">
+    <header class="head"><div class="kicker">07 · Automation</div><div class="slide-no">08 / 12</div></header>
+    <div class="content reveal"><h2>Một nút để khép kín<br><span class="cyan">vòng đời CVAT.</span></h2>
+      <div class="sync"><div class="server"><h3>M43 Teaching Pack</h3><ul><li>Student ZIP</li><li>11 cuboid labels</li><li>Assignments CSV</li><li>Teacher Ground Truth</li></ul></div><div class="sync-arrow">⇄</div><div class="server"><h3>CVAT Server API</h3><ul><li>Create project + task</li><li>Split ≈ 5 jobs</li><li>Upload PCD + images</li><li>Download + auto-grade</li></ul></div></div>
+      <p class="lead">Personal Access Token chỉ dùng trong lần gọi hiện tại — không ghi vào file hoặc session state.</p>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / CVAT SYNC</span><span>Official SDK · Round-trip scoring</span></footer>
+    <aside class="notes">Nêu rõ đây là API thật, không phải mô phỏng UI. Task kế thừa đúng 11 label.</aside>
+  </section>
+
+  <section class="slide" data-title="Kết quả">
+    <header class="head"><div class="kicker">08 · Evidence</div><div class="slide-no">09 / 12</div></header>
+    <div class="content reveal"><h2>Kết quả <span class="accent">đã kiểm chứng.</span></h2>
+      <div class="grid4">
+        <div class="card"><span>Keyframe</span><strong class="count" data-target="10">0</strong><p>nuScenes-mini</p></div>
+        <div class="card lime"><span>Camera images</span><strong class="count" data-target="60">0</strong><p>6 ảnh / frame</p></div>
+        <div class="card amber"><span>GT Cuboid</span><strong class="count" data-target="123">0</strong><p>11 lớp</p></div>
+        <div class="card"><span>Unit tests</span><strong>12/12</strong><p>All passed</p></div>
+      </div>
+      <div class="grid2"><div><div class="grid2"><div class="card lime"><span>Import success</span><strong>100%</strong></div><div class="card lime"><span>GT fidelity</span><strong>100%</strong></div></div></div><div class="bars"><div class="bar"><span>JOB 1</span><i style="--w:100%"></i><b>25</b></div><div class="bar"><span>JOB 2</span><i style="--w:100%"></i><b>25</b></div><div class="bar"><span>JOB 3</span><i style="--w:100%"></i><b>25</b></div><div class="bar"><span>JOB 4</span><i style="--w:96%"></i><b>24</b></div><div class="bar"><span>JOB 5</span><i style="--w:96%"></i><b>24</b></div></div></div>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / VERIFIED RUN</span><span>346,976 LiDAR points</span></footer>
+    <aside class="notes">Đây là số liệu nuScenes-mini. Không đưa Trainval vào báo cáo chấm.</aside>
+  </section>
+
+  <section class="slide" data-title="Scoring">
+    <header class="head"><div class="kicker">09 · Explainable Scoring</div><div class="slide-no">10 / 12</div></header>
+    <div class="content reveal"><h2>Bộ chấm trả lời trước:<br><span class="amber">“Thiếu bao nhiêu?”</span></h2>
+      <div class="scoreflow"><div class="scorebox"><h3>Teacher GT</h3><p>Ground truth theo sample token, class và tâm cuboid.</p></div><div class="scorebox"><h3>Student</h3><p>Ghép cùng lớp trong ngưỡng tâm; sau đó đo geometry.</p></div><div class="ledger"><div><span>Tổng GT</span><b>123</b></div><div><span>Đã vẽ</span><b>—</b></div><div><span>Ghép đúng</span><b class="accent">✓</b></div><div><span>Còn thiếu</span><b class="amber">!</b></div><div><span>Dư / sai</span><b class="cyan">+</b></div><div><span>Errors</span><b>Δ</b></div></div></div>
+      <p class="lead">Sau số lượng: precision, recall, sai số tâm, kích thước và yaw theo từng frame.</p>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / SCORER</span><span>Matched · Missing · Extra · Geometry</span></footer>
+    <aside class="notes">Báo cáo số lượng trước giúp giảng viên giải thích trực tiếp thay vì chỉ đưa một điểm tổng hợp.</aside>
+  </section>
+
+  <section class="slide" data-title="Nhóm">
+    <header class="head"><div class="kicker">10 · Team</div><div class="slide-no">11 / 12</div></header>
+    <div class="content reveal"><h2>Năm năng lực.<br><span class="cyan">Một pipeline.</span></h2>
+      <div class="team">
+        <article class="person" style="--c:#a8ef62"><div class="num">LEAD · 04068</div><h3>Vũ Đức Toàn</h3><small>Annotation Operations</small><p>Scope, rubric, pilot, release và điều phối demo.</p></article>
+        <article class="person" style="--c:#42e8f5"><div class="num">DEVOPS · 03072</div><h3>Nguyễn Đại</h3><small>Cloud & Web Delivery</small><p>CI/CD, môi trường, đóng gói và triển khai.</p></article>
+        <article class="person" style="--c:#ffc857"><div class="num">CV APP · 03318</div><h3>Nguyễn Thanh Sơn</h3><small>Computer Vision</small><p>Web app, visual QA, scorer và thuyết trình.</p></article>
+        <article class="person" style="--c:#ff7aa2"><div class="num">DATA QA · 03347</div><h3>Hoàng Quang Trường</h3><small>Data Platform</small><p>Loader, validator, QA automation và tiến độ.</p></article>
+        <article class="person" style="--c:#8ea6ff"><div class="num">3D · 03065</div><h3>Đặng Hoàng Gia</h3><small>LiDAR & CVAT</small><p>Geometry, PCD, calibration và CVAT adapter.</p></article>
+      </div>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / OWNERSHIP</span><span>Owner + Cross-reviewer</span></footer>
+    <aside class="notes">Phân công theo năng lực đã khai báo. Mỗi deliverable có owner và reviewer chéo.</aside>
+  </section>
+
+  <section class="slide" data-title="Kết luận">
+    <header class="head"><div class="kicker">11 · Closing</div><div class="slide-no">12 / 12</div></header>
+    <div class="content close">
+      <div class="reveal"><h2>Từ dữ liệu thô<br>đến <span class="accent">bài học đo được.</span></h2><p class="lead">M43 tạo vòng đời khép kín: chuẩn bị → QA → giao việc → tracking → chấm → báo cáo.</p><div><span class="tag"><i></i> Ready for classroom pilot</span></div></div>
+      <div class="checklist reveal"><div class="check"><b>01</b><span>Upload TGZ và tạo pack</span></div><div class="check"><b>02</b><span>Duyệt một frame 3D QA</span></div><div class="check"><b>03</b><span>Xem quỹ đạo tracking</span></div><div class="check"><b>04</b><span>Mở báo cáo chấm cuboid</span></div></div>
+    </div>
+    <footer class="footer"><span class="brand"><b>M43</b> / THANK YOU</span><span>Q & A</span></footer>
+    <aside class="notes">Kết thúc bằng demo bốn thao tác. Giới hạn: chưa nội suy sweep và chưa pilot trên lớp học thật.</aside>
+  </section>
+</main>
+
+<div class="help">← → SPACE · F FULLSCREEN · N NOTES · O OVERVIEW</div>
+<nav class="nav" aria-label="Điều khiển slide"><button id="prev" aria-label="Slide trước">←</button><span class="counter"><span id="current">01</span> / 12</span><button id="next" aria-label="Slide sau">→</button></nav>
+
+<script>
+  const slides=[...document.querySelectorAll('.slide')],currentEl=document.getElementById('current'),progress=document.getElementById('progress');let current=0,startX=0;
+  function show(n){current=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,i)=>{s.classList.toggle('active',i===current);s.classList.toggle('past',i<current)});currentEl.textContent=String(current+1).padStart(2,'0');progress.style.width=((current+1)/slides.length*100)+'%';history.replaceState(null,'','#'+(current+1));animateCounts();if(current===5)drawLidar()}
+  function animateCounts(){slides[current].querySelectorAll('.count').forEach(el=>{const target=Number(el.dataset.target),t0=performance.now();function tick(t){const p=Math.min(1,(t-t0)/700);el.textContent=Math.round(target*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(tick)}requestAnimationFrame(tick)})}
+  document.getElementById('prev').onclick=()=>show(current-1);document.getElementById('next').onclick=()=>show(current+1);
+  document.addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(current+1)}if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(current-1)}if(e.key==='Home')show(0);if(e.key==='End')show(slides.length-1);if(e.key.toLowerCase()==='f')document.documentElement.requestFullscreen?.();if(e.key.toLowerCase()==='n')document.body.classList.toggle('show-notes');if(e.key.toLowerCase()==='o')document.documentElement.classList.toggle('overview')});
+  slides.forEach((s,i)=>s.addEventListener('click',()=>{if(document.documentElement.classList.contains('overview')){document.documentElement.classList.remove('overview');show(i)}}));
+  document.addEventListener('touchstart',e=>startX=e.changedTouches[0].clientX,{passive:true});document.addEventListener('touchend',e=>{const d=e.changedTouches[0].clientX-startX;if(Math.abs(d)>55)show(current+(d<0?1:-1))},{passive:true});
+  function drawLidar(){const c=document.getElementById('lidarCanvas');if(!c)return;const box=c.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);c.width=box.width*d;c.height=box.height*d;const x=c.getContext('2d');x.scale(d,d);x.clearRect(0,0,box.width,box.height);const cx=box.width*.52,cy=box.height*.52;for(let ring=1;ring<13;ring++){const r=ring*13;for(let a=0;a<Math.PI*2;a+=.045+ring*.001){if(Math.random()>.72)continue;const jitter=(Math.random()-.5)*4,px=cx+Math.cos(a)*(r+jitter)*1.35,py=cy+Math.sin(a)*(r+jitter)*.55;x.fillStyle=`rgba(66,${145+ring*7},245,${.24+ring*.025})`;x.fillRect(px,py,1.2,1.2)}}for(let i=0;i<420;i++){const px=Math.random()*box.width,py=Math.random()*box.height;x.fillStyle='rgba(66,232,245,.3)';x.fillRect(px,py,1,1)}[[.26,.67,.13,.15],[.65,.28,.16,.12],[.72,.65,.14,.18],[.44,.38,.1,.14]].forEach((b,i)=>{x.strokeStyle=i===2?'#ffc857':'#a8ef62';x.lineWidth=2;x.strokeRect(box.width*b[0],box.height*b[1],box.width*b[2],box.height*b[3])});x.strokeStyle='#ff6b6b';x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+70,cy);x.stroke();x.strokeStyle='#a8ef62';x.beginPath();x.moveTo(cx,cy);x.lineTo(cx,cy-70);x.stroke()}
+  const hash=Math.max(1,Math.min(slides.length,Number(location.hash.slice(1))||1));show(hash-1);addEventListener('resize',()=>{if(current===5)drawLidar()});
+</script>
+</body>
+</html>

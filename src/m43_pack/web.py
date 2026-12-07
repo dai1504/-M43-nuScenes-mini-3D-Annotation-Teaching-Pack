@@ -177,7 +177,13 @@ def create_teaching_run(
         raise ValueError("Số frame phải lớn hơn 0")
     if job_count < 1 or job_count > max_samples:
         raise ValueError("Số job phải nằm trong khoảng 1 đến số frame")
-    if selection_mode not in {"random", "sequential"}:
+    if selection_mode not in {
+        "random",
+        "sequential",
+        "smart_easy",
+        "smart_medium",
+        "smart_hard",
+    }:
         raise ValueError("Kiểu lấy frame không hợp lệ")
 
     run_id = f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid4().hex[:6]}"

@@ -227,7 +227,7 @@ def build():
         r = cap.add_run("Ảnh CAM_FRONT trong bộ nuScenes dùng làm ngữ cảnh khi gán nhãn 3D")
         set_run_font(r, size=9, color=MUTED)
     doc.add_paragraph().paragraph_format.space_after = Pt(18)
-    for line in ("Dữ liệu: nuScenes Mini (v1.0-mini)", "Công cụ gán nhãn: CVAT 3D", "Ngày hoàn thiện: 30 tháng 11 năm 2026"):
+    for line in ("Dữ liệu: nuScenes Mini (v1.0-mini)", "Công cụ gán nhãn: CVAT 3D", "Ngày hoàn thiện: 07 tháng 12 năm 2026"):
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         r = p.add_run(line)
@@ -241,8 +241,8 @@ def build():
     add_bullets(doc, [
         "Student CVAT ZIP chứa PCD XYZI và camera, không chứa ground truth.",
         "Teacher Pack chứa nhãn chuẩn trong hệ tọa độ LIDAR_TOP.",
-        "Converter, 3D QA Studio, validator, scorer và web app dùng chung một pipeline.",
-        "Hướng dẫn sử dụng, báo cáo dự án và kịch bản thuyết trình.",
+        "Converter, 3D QA Studio, Tracking Lab, CVAT Sync và scorer dùng chung một pipeline.",
+        "Hướng dẫn, báo cáo Word và bộ slide HTML động chạy độc lập trên trình duyệt.",
     ])
     add_heading(doc, "Mục lục", 2)
     toc_rows = [
@@ -265,7 +265,7 @@ def build():
     ], [1.25, 3.4, 1.9], {0})
     add_heading(doc, "1.2 Phạm vi dữ liệu", 2)
     add_body(doc, "Phạm vi chấm của đề án sử dụng metadata v1.0-mini, keyframe LIDAR_TOP, sáu camera và ground truth tương ứng. Mọi số liệu trong báo cáo lấy từ subset nuScenes-mini đã kiểm chứng.")
-    add_body(doc, "MVP tập trung vào keyframe LIDAR_TOP và cuboid 3D. Tracking được giữ qua instance_token, nhưng chưa triển khai nội suy sweep, radar fusion hoặc huấn luyện mô hình.")
+    add_body(doc, "MVP tập trung vào keyframe LIDAR_TOP và cuboid 3D. Tracking nối observation bằng instance_token và phát hiện ID switch; dự án chưa nội suy sweep, chưa fusion radar và không huấn luyện mô hình.")
     add_heading(doc, "1.3 Người dùng", 2)
     add_bullets(doc, [
         "Người chuẩn bị học liệu chọn subset và tạo teaching pack.",
@@ -299,17 +299,18 @@ def build():
     add_heading(doc, "3 Các thành phần đã triển khai", 1)
     add_heading(doc, "3.1 Converter", 2)
     add_bullets(doc, [
-        "Nhận nuScenes-mini, scene, số frame, chế độ chọn và seed.",
+        "Nhận trực tiếp archive .tgz, .tar.gz, .tar hoặc .zip và tự nhận diện metadata v1.0-*.",
+        "Chọn scene, số frame, seed; hỗ trợ ngẫu nhiên, liên tiếp và Smart Curriculum.",
         "Tạo PCD binary XYZI phù hợp CVAT 3D.",
         "Xuất tối đa sáu camera cho mỗi frame cùng intrinsic và extrinsic.",
         "Cân bằng năm job theo số ground-truth cuboid thay vì chỉ chia đều số frame.",
     ])
     add_heading(doc, "3.2 Web app", 2)
-    add_body(doc, "Web app có sáu khu vực: Converter, 3D QA Studio, Chấm bài, Hướng dẫn, Báo cáo dự án và Thuyết trình. Studio hiển thị point cloud cùng wireframe cuboid, tính lại point support và đánh dấu Đạt, Cần xem hoặc Lỗi trước khi phát hành. Chấm bài trình bày số lượng cuboid trước các chỉ số tổng hợp để giáo viên dễ giải thích.")
+    add_body(doc, "Web app chỉ giữ sáu công cụ thao tác: Converter, 3D QA Studio, Tracking Lab, GT Compare, Chấm bài và CVAT Sync. Nội dung nhóm, hướng dẫn, báo cáo và thuyết trình nằm trong hồ sơ bàn giao. Studio hiển thị point cloud cùng wireframe cuboid, tính point support, xếp hàng đợi P0–P3 và dùng Release Gate trước khi phát hành.")
     add_heading(doc, "3.3 Tích hợp CVAT", 2)
-    add_body(doc, "Task mẫu số 33 đã import PCD và related images. Người dùng mở layout 3D có Related images để xem camera bên cạnh point cloud. Gói thử nghiệm có 10 frame và 60 ảnh camera, tương đương sáu camera mỗi frame.")
+    add_body(doc, "Task mẫu số 33 đã import PCD và related images. CVAT Sync dùng SDK chính thức để tạo project, task, 11 label, segment_size gần năm job, upload Student ZIP và lấy annotation về chấm tự động. Gói thử nghiệm có 10 frame và 60 ảnh camera.")
     add_heading(doc, "3.4 Validator và scorer", 2)
-    add_body(doc, "Validator kiểm tra file, checksum, quan hệ giữa manifest, kích thước cuboid và quaternion. Scorer ghép cuboid cùng lớp theo khoảng cách tâm, sau đó báo precision, recall, sai số tâm, kích thước và yaw.")
+    add_body(doc, "Validator kiểm tra file, checksum, quan hệ manifest, kích thước cuboid và quaternion. Scorer ghép cuboid cùng lớp theo khoảng cách tâm rồi báo precision, recall, sai số tâm, kích thước và yaw. Tracking Lab dùng instance_token để vẽ quỹ đạo và phát hiện ID switch.")
 
     page_break(doc)
     add_heading(doc, "4 Kết quả kiểm chứng", 1)
@@ -324,6 +325,7 @@ def build():
         ("Cuboid theo job", "25, 25, 25, 24, 24", "Khối lượng gần cân bằng"),
         ("Import success", "100%", "Asset tồn tại và khớp checksum"),
         ("GT fidelity", "100%", "Cuboid qua kiểm tra schema và hình học"),
+        ("Unit test", "12/12", "Geometry, pack, QA, tracking và curriculum"),
     ], [1.65, 1.5, 3.5], {1})
     add_heading(doc, "4.1 Phân bố lớp", 2)
     add_table(doc, ["Lớp", "Cuboid"], [
@@ -355,29 +357,31 @@ def build():
     add_heading(doc, "6 Hướng dẫn vận hành", 1)
     add_heading(doc, "6.1 Tạo Teaching Pack", 2)
     add_bullets(doc, [
-        "Mở web app tại localhost:8501 và chọn tab Converter.",
-        "Chọn phiên bản dữ liệu, scene, số frame, năm job và seed 43.",
+        "Mở web app tại localhost:8501, chọn Converter và upload archive nuScenes TGZ hoặc ZIP.",
+        "Chọn v1.0-mini, scene, số frame, năm job và seed 43.",
         "Bấm Khởi tạo Teaching Pack và đợi validator hoàn tất.",
         "Mở 3D QA Studio để xử lý cuboid Cần xem hoặc Lỗi; chỉ phát hành khi hai KPI đạt 100%.",
         "Tải riêng Student ZIP, Teacher Pack, labels, assignments và report.",
     ])
     add_heading(doc, "6.2 Tạo task CVAT", 2)
     add_bullets(doc, [
-        "Tạo task mới, nạp 11 label cuboid và upload Student ZIP.",
+        "Trong CVAT Sync, chọn Student ZIP vừa tạo hoặc upload một Student CVAT ZIP.",
+        "Nhập URL và token để app tạo project, task, 11 label rồi chia gần năm job.",
         "Mở job đầu tiên, kiểm tra point cloud và bật layout Related images.",
         "Đối chiếu camera với task mẫu số 33 nếu giao diện chỉ hiện LiDAR.",
         "Giao năm job theo assignments CSV và giữ riêng Teacher Pack.",
     ])
     add_heading(doc, "6.3 Chấm bài", 2)
     add_body(doc, "Bài nộp là ZIP chứa các file sample token JSON. Bộ chấm báo tổng GT, số đã vẽ, ghép đúng, thiếu và dư hoặc sai. Giáo viên đọc số lượng trước, sau đó dùng precision, recall và sai số hình học để giải thích chất lượng.")
+    page_break(doc)
     add_heading(doc, "6.4 Kịch bản demo 10 phút", 2)
     add_table(doc, ["Thời gian", "Nội dung"], [
-        ("0–1 phút", "Yêu cầu đề án và đầu ra"),
-        ("1–3 phút", "Kiến trúc và chuyển hệ tọa độ"),
-        ("3–6 phút", "Converter, 3D QA Studio và task CVAT"),
-        ("6–8 phút", "123 cuboid, 60 camera, hai KPI 100%"),
-        ("8–9 phút", "Phân công nhóm 5 người"),
-        ("9–10 phút", "Giới hạn và bước tiếp theo"),
+        ("0–1 phút", "Bài toán và bốn đầu ra bắt buộc"),
+        ("1–3 phút", "Pipeline TGZ, chuyển hệ tọa độ và sáu công cụ"),
+        ("3–6 phút", "3D QA, Tracking Lab và CVAT Sync"),
+        ("6–8 phút", "Kết quả kiểm chứng và bộ chấm cuboid"),
+        ("8–9 phút", "Phân công nhóm năm người"),
+        ("9–10 phút", "Demo bốn thao tác, giới hạn và kết luận"),
     ], [1.25, 5.35], {0})
 
     page_break(doc)
@@ -395,11 +399,11 @@ def build():
     add_bullets(doc, [
         "Pilot với người không tham gia viết converter và đo thời gian setup.",
         "Duyệt trực quan nhiều scene và đa dạng điều kiện hơn.",
-        "Bổ sung 3D IoU, kiểm tra lớp và báo cáo theo từng thành viên.",
-        "Mở rộng bài tracking theo chuỗi keyframe trong phạm vi dữ liệu đã kiểm chứng.",
+        "Bổ sung 3D IoU, kiểm tra lớp và báo cáo thời gian theo từng job.",
+        "Mở rộng tracking sang nhiều chuỗi keyframe và điều kiện cảnh hơn.",
     ])
     add_heading(doc, "7.3 Kết luận", 2)
-    add_body(doc, "Dự án đáp ứng yêu cầu về Student, Teacher, converter và instructions trên nuScenes-mini. Hệ thống bổ sung 3D QA Studio, PCD cùng sáu camera trong CVAT, chia năm job theo khối lượng ground truth và báo cáo chấm rõ số cuboid đúng, thiếu và dư. Bước tiếp theo là pilot độc lập trước khi phát hành chính thức.")
+    add_body(doc, "Dự án đáp ứng yêu cầu về Student, Teacher, converter và instructions trên nuScenes-mini. Bản hoàn thiện tạo vòng đời khép kín từ upload archive, QA 3D, tracking, đồng bộ CVAT đến chấm bài; đồng thời chia năm job gần cân bằng và báo rõ cuboid đúng, thiếu, dư. Bước tiếp theo là pilot độc lập trong lớp học.")
 
     doc.save(OUTPUT)
     print(OUTPUT)

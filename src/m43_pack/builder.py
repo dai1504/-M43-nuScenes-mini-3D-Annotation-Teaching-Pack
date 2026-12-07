@@ -11,6 +11,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List
 
+from .curriculum import LEVEL_TARGETS, score_frame_difficulty
 from .geometry import global_box_to_sensor, sensor_to_sensor_extrinsic, yaw_from_quaternion
 from .nuscenes import CAMERA_CHANNELS, NuScenesTables
 
@@ -81,11 +82,43 @@ def _select_samples(
             raise ValueError(f"unknown scene name(s): {', '.join(missing)}")
     samples = [s for s in db.records("sample") if s["scene_token"] in allowed_scene_tokens]
     samples.sort(key=lambda item: (item["scene_token"], item["timestamp"], item["token"]))
-    if selection_mode not in {"random", "sequential"}:
-        raise ValueError("selection_mode must be 'random' or 'sequential'")
+    allowed_modes = {"random", "sequential", "smart_easy", "smart_medium", "smart_hard"}
+    if selection_mode not in allowed_modes:
+        raise ValueError(f"selection_mode must be one of: {', '.join(sorted(allowed_modes))}")
     if max_samples > 0 and len(samples) > max_samples:
         if selection_mode == "sequential":
             samples = samples[:max_samples]
+        elif selection_mode.startswith("smart_"):
+            level = {
+                "smart_easy": "Dễ",
+                "smart_medium": "Trung bình",
+                "smart_hard": "Khó",
+            }[selection_mode]
+            target = LEVEL_TARGETS[level]
+
+            def smart_key(sample: Dict[str, Any]):
+                boxes = []
+                for token in sample.get("anns", []):
+                    annotation = db.get("sample_annotation", token)
+                    category = db.category_for_annotation(annotation)
+                    boxes.append(
+                        {
+                            "teaching_class": teaching_class(category),
+                            "num_lidar_pts": annotation.get("num_lidar_pts", 0),
+                            "visibility_token": annotation.get("visibility_token", "4"),
+                            "center_xyz_m": [0, 0, 0],
+                        }
+                    )
+                score = score_frame_difficulty(boxes)
+                return (
+                    abs(float(score["difficulty_score"]) - target),
+                    -int(score["class_count"]),
+                    -int(score["object_count"]),
+                    int(sample["timestamp"]),
+                )
+
+            selected = sorted(samples, key=smart_key)[:max_samples]
+            samples = sorted(selected, key=lambda row: row["timestamp"])
         else:
             # Deterministic, broadly distributed teaching subset.
             randomizer = random.Random(seed)

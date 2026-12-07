@@ -6,15 +6,16 @@ import hashlib
 import io
 import json
 import sys
+import tarfile
 import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 import altair as alt
 import numpy as np
 import pandas as pd
-import pydeck as pdk
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -29,7 +30,14 @@ from m43_pack.qa import (  # noqa: E402
     inspect_teacher_pack,
     teacher_samples,
 )
+from m43_pack.curriculum import rank_teacher_frames, select_curriculum_frames  # noqa: E402
+from m43_pack.cvat_sync import (  # noqa: E402
+    create_cvat_workspace,
+    download_cvat_annotations_and_score,
+    frame_tokens_from_assignments,
+)
 from m43_pack.scorer import compare_frame_boxes, score_submission  # noqa: E402
+from m43_pack.tracking import analyze_tracking  # noqa: E402
 from m43_pack.web import (  # noqa: E402
     create_teaching_run,
     discover_nuscenes_datasets,
@@ -41,8 +49,111 @@ from m43_pack.web import (  # noqa: E402
 DEFAULT_DATASET = PROJECT_ROOT / "data" / "nuscenes"
 DEFAULT_RUNS = PROJECT_ROOT / "artifacts" / "web_runs"
 DELIVERABLES = PROJECT_ROOT / "deliverables"
-VERIFIED_RUN = PROJECT_ROOT / "artifacts" / "web_runs" / "20261130-142140-7b6f90"
 DEMO_PACK = PROJECT_ROOT / "demo_data" / "pack"
+MAX_EXTRACTED_UPLOAD_BYTES = 6 * 1024 * 1024 * 1024
+MAX_UPLOAD_MEMBERS = 200_000
+
+
+def render_canvas_3d(
+    point_frame: pd.DataFrame,
+    edge_rows: list[dict],
+    center_rows: Optional[list[dict]] = None,
+    height: int = 560,
+) -> None:
+    """Render a CVAT-inspired interactive software 3D viewer without WebGL."""
+    canvas_points = point_frame
+    total_points = len(canvas_points)
+    if len(canvas_points) > 18_000:
+        indices = np.linspace(0, len(canvas_points) - 1, 18_000, dtype=int)
+        canvas_points = canvas_points.iloc[indices]
+    points = canvas_points[["x", "y", "z", "signal"]].to_numpy().tolist()
+    edges = [
+        {
+            "a": [float(value) for value in row["path"][0]],
+            "b": [float(value) for value in row["path"][1]],
+            "color": row.get("color", [34, 211, 238]),
+            "width": row.get("width", 3),
+        }
+        for row in edge_rows
+    ]
+    centers = []
+    for row in center_rows or []:
+        centers.append(
+            {
+                "position": [float(value) for value in row["position"]],
+                "class": row.get("class", "cuboid"),
+                "status": row.get("status", ""),
+                "priority": row.get("priority", ""),
+                "difficulty": row.get("difficulty", ""),
+                "points": row.get("points", ""),
+                "color": row.get("color", [34, 211, 238]),
+            }
+        )
+    payload = json.dumps(
+        {
+            "points": points,
+            "totalPoints": total_points,
+            "edges": edges,
+            "centers": centers,
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).replace("</", "<\\/")
+    document = """
+<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--ink:#d9e2ea;--muted:#81909e;--panel:rgba(25,29,33,.94);--line:#343b42;--accent:#76c442;--cyan:#55d6e8}
+*{box-sizing:border-box}html,body{margin:0;background:#111417;color:var(--ink);font-family:"IBM Plex Sans","Segoe UI",sans-serif;overflow:hidden}
+.viewer{position:relative;height:__HEIGHT__px;border:1px solid #32383e;border-radius:8px;overflow:hidden;background:radial-gradient(circle at 52% 43%,#252a2f 0,#171b1f 48%,#101316 100%);box-shadow:inset 0 0 80px rgba(0,0,0,.25)}
+.viewer:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px);background-size:32px 32px;mix-blend-mode:screen;opacity:.32}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}canvas.dragging{cursor:grabbing}
+.topbar{position:absolute;z-index:4;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
+.brand,.controls{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:6px;background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.25);backdrop-filter:blur(10px);pointer-events:auto}
+.brand{padding:7px 10px;font-size:10px;color:var(--muted);letter-spacing:.04em}.brand strong{color:#fff;letter-spacing:.12em}.dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px rgba(118,196,66,.8)}
+.controls{padding:4px}.controls button,.controls select{height:28px;border:1px solid transparent;border-radius:4px;background:transparent;color:#b9c4ce;font:600 10px "Segoe UI",sans-serif;cursor:pointer}.controls button{padding:0 10px}.controls button:hover,.controls button.active{background:#353b41;color:#fff;border-color:#48515a}.controls select{padding:0 7px;background:#252a2f;border-color:#3b4249;outline:none}
+.side{position:absolute;z-index:4;right:12px;top:58px;width:178px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.22)}
+.side .title{margin-bottom:5px;color:#9aa8b4;font-size:9px;font-weight:700;letter-spacing:.12em}.side .frame{margin-bottom:9px;color:#76c442;font-size:8px;font-weight:700;letter-spacing:.06em}.side label{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#aab5be;font-size:10px}.side input{width:88px;accent-color:var(--accent)}
+.legend{display:flex;gap:4px;margin-top:9px}.legend i{height:4px;flex:1;border-radius:2px}.legend i:nth-child(1){background:#3255a4}.legend i:nth-child(2){background:#45c7d7}.legend i:nth-child(3){background:#f2d04f}.legend i:nth-child(4){background:#e86b3d}.legend-labels{display:flex;justify-content:space-between;margin-top:4px;color:#6f7d88;font-size:8px}
+.tip{position:absolute;z-index:6;display:none;min-width:175px;padding:10px 12px;border:1px solid #4b555e;border-radius:5px;background:rgba(24,28,32,.97);color:#b9c4ce;font-size:10px;line-height:1.55;pointer-events:none;box-shadow:0 12px 30px rgba(0,0,0,.42)}.tip b{color:#fff;font-size:11px}
+.axis{position:absolute;z-index:4;left:14px;bottom:32px;width:68px;height:58px;pointer-events:none}.axis span{position:absolute;font-size:9px;font-weight:800}.axis .x{right:0;bottom:7px;color:#ff6b6b}.axis .y{left:29px;top:0;color:#69db7c}.axis .z{left:0;bottom:7px;color:#74c0fc}.axis:before{content:"";position:absolute;left:31px;bottom:12px;width:31px;height:1px;background:#ff6b6b;box-shadow:-18px -26px 0 #69db7c;transform:rotate(-12deg)}
+.footer{position:absolute;z-index:4;left:0;right:0;bottom:0;height:24px;display:flex;align-items:center;justify-content:center;border-top:1px solid rgba(255,255,255,.06);background:rgba(16,19,22,.82);color:#6f7d88;font-size:9px;letter-spacing:.06em;pointer-events:none}
+@media(max-width:760px){.side{display:none}.controls button{padding:0 7px}.brand span:last-child{display:none}}
+</style></head><body><div class="viewer"><canvas id="scene"></canvas>
+<div class="topbar"><div class="brand"><span class="dot"></span><strong>CVAT STYLE 3D</strong><span id="counter"></span></div><div class="controls"><button data-view="perspective" class="active">Phối cảnh</button><button data-view="top">Top</button><button data-view="front">Front</button><button data-view="left">Left</button><select id="colorMode"><option value="height">Màu theo độ cao</option><option value="intensity">Màu theo cường độ</option><option value="mono">Đơn sắc CVAT</option></select><button id="reset">Reset</button></div></div>
+<div class="side"><div class="title">POINT CLOUD DISPLAY</div><div class="frame">X RIGHT · Y FRONT · Z UP</div><label>Kích thước điểm <input id="pointSize" type="range" min="0.6" max="2.8" value="1.15" step="0.05"></label><div class="legend"><i></i><i></i><i></i><i></i></div><div class="legend-labels"><span>THẤP</span><span>CAO</span></div></div>
+<div class="tip" id="tip"></div><div class="axis"><span class="x">X</span><span class="y">Y</span><span class="z">Z</span></div>
+<div class="footer">KÉO: XOAY · CUỘN: ZOOM · HOVER CUBOID: CHI TIẾT · DOUBLE CLICK: RESET</div></div>
+<script>
+const scene=__PAYLOAD__;const canvas=document.getElementById('scene');const ctx=canvas.getContext('2d');
+const tip=document.getElementById('tip');const counter=document.getElementById('counter');
+counter.textContent=`${scene.totalPoints.toLocaleString()} điểm · ${scene.centers.length} cuboid`;
+let rotZ=0,rotX=-0.82,zoom=1,drag=false,lastX=0,lastY=0,projectedCenters=[],pointSize=1.15,colorMode='height';
+const all=scene.points.map(p=>[p[0],p[1],p[2]]).concat(scene.edges.flatMap(e=>[e.a,e.b]));
+const extent=Math.max(10,...all.flatMap(p=>[Math.abs(p[0]),Math.abs(p[1]),Math.abs(p[2])]))*1.08;
+const zValues=scene.points.map(p=>p[2]);const zMin=Math.min(-2,...zValues),zMax=Math.max(2,...zValues);
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,2);const rect=canvas.getBoundingClientRect();canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
+function transform(p,w,h){const cz=Math.cos(rotZ),sz=Math.sin(rotZ),cx=Math.cos(rotX),sx=Math.sin(rotX);const x1=cz*p[0]-sz*p[1],y1=sz*p[0]+cz*p[1];const y2=cx*y1-sx*p[2],z2=sx*y1+cx*p[2];const perspective=260/(260+z2);const scale=Math.min(w,h)/(extent*2.18)*zoom;return{x:w/2+x1*scale*perspective,y:h/2-y2*scale*perspective,d:z2,s:perspective}}
+function line(a,b,color,width,w,h){const pa=transform(a,w,h),pb=transform(b,w,h);ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(pb.x,pb.y);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
+function axisLabel(p,text,color,w,h){const q=transform(p,w,h);ctx.fillStyle=color;ctx.font='700 10px ui-sans-serif,system-ui';ctx.fillText(text,q.x+6,q.y-5)}
+function rgb(c,a=1){return`rgba(${c[0]},${c[1]},${c[2]},${a})`}
+function mix(a,b,t){return a.map((v,i)=>Math.round(v+(b[i]-v)*t))}function pointColor(p){if(colorMode==='mono')return[194,206,216,.68];const intensity=Math.max(0,Math.min(1,p[3]||0));if(colorMode==='intensity'){const c=mix([44,77,92],[105,229,245],intensity);return[...c,.35+intensity*.55]}const t=Math.max(0,Math.min(1,(p[2]-zMin)/(zMax-zMin||1)));let c=t<.5?mix([43,79,164],[62,207,211],t*2):mix([62,207,211],[238,105,55],(t-.5)*2);return[...c,.72]}
+function drawEgo(w,h){const body=[[-.9,-2.2,-1.9],[.9,-2.2,-1.9],[.9,2.2,-1.9],[-.9,2.2,-1.9],[-.9,-2.2,-1.9]];for(let i=0;i<body.length-1;i++)line(body[i],body[i+1],'rgba(255,255,255,.78)',1.4,w,h);line([-.9,2.2,-1.9],[0,3.2,-1.9],'#76c442',1.8,w,h);line([0,3.2,-1.9],[.9,2.2,-1.9],'#76c442',1.8,w,h)}
+function draw(){const w=canvas.clientWidth,h=canvas.clientHeight;ctx.clearRect(0,0,w,h);const step=10,limit=Math.ceil(extent/step)*step;for(let v=-limit;v<=limit;v+=step){const major=v===0;line([-limit,v,-2],[limit,v,-2],major?'rgba(118,196,66,.25)':'rgba(148,163,174,.11)',major?1.1:.65,w,h);line([v,-limit,-2],[v,limit,-2],major?'rgba(118,196,66,.25)':'rgba(148,163,174,.11)',major?1.1:.65,w,h)}drawEgo(w,h);line([0,0,-2],[12,0,-2],'#ff6b6b',1.7,w,h);line([0,0,-2],[0,12,-2],'#69db7c',1.7,w,h);line([0,0,-2],[0,0,10],'#74c0fc',1.7,w,h);axisLabel([12,0,-2],'X · RIGHT','#ff8787',w,h);axisLabel([0,12,-2],'Y · FRONT','#8ce99a',w,h);axisLabel([0,0,10],'Z · UP','#91caff',w,h);
+const transformed=scene.points.map(p=>({p,t:transform(p,w,h)})).sort((a,b)=>a.t.d-b.t.d);for(const item of transformed){const p=item.p,t=item.t,c=pointColor(p),radius=pointSize*Math.max(.55,Math.min(1.7,t.s));ctx.beginPath();ctx.arc(t.x,t.y,radius,0,Math.PI*2);ctx.fillStyle=`rgba(${c[0]},${c[1]},${c[2]},${c[3]})`;ctx.fill()}
+for(const e of scene.edges)line(e.a,e.b,rgb(e.color,.98),Math.max(1.7,e.width||2.4),w,h);projectedCenters=[];for(const c of scene.centers){const p=transform(c.position,w,h);projectedCenters.push({...c,x:p.x,y:p.y});ctx.beginPath();ctx.arc(p.x,p.y,4.5,0,Math.PI*2);ctx.fillStyle=rgb(c.color,1);ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#161a1e';ctx.stroke();ctx.font='700 9px "Segoe UI",sans-serif';ctx.fillStyle='rgba(242,246,249,.9)';ctx.fillText(c.class,p.x+8,p.y-7)}}
+const views={perspective:[0,-.82,1],top:[0,-.08,1.05],front:[0,-1.48,1.05],left:[-Math.PI/2,-1.48,1.05]};function setView(name){[rotZ,rotX,zoom]=views[name];document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));tip.style.display='none';draw()}
+function reset(){setView('perspective')}document.getElementById('reset').onclick=reset;canvas.ondblclick=reset;document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));document.getElementById('pointSize').oninput=e=>{pointSize=Number(e.target.value);draw()};document.getElementById('colorMode').onchange=e=>{colorMode=e.target.value;draw()};
+function esc(value){return String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
+canvas.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX;lastY=e.clientY;canvas.classList.add('dragging');canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointerup',()=>{drag=false;canvas.classList.remove('dragging')});canvas.addEventListener('pointercancel',()=>{drag=false;canvas.classList.remove('dragging')});
+canvas.addEventListener('pointermove',e=>{if(drag){rotZ+=(e.clientX-lastX)*.008;rotX=Math.max(-1.48,Math.min(-.08,rotX+(e.clientY-lastY)*.008));lastX=e.clientX;lastY=e.clientY;tip.style.display='none';document.querySelectorAll('[data-view]').forEach(b=>b.classList.remove('active'));draw();return}const rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;let hit=null,best=18;for(const c of projectedCenters){const d=Math.hypot(c.x-mx,c.y-my);if(d<best){best=d;hit=c}}if(hit){tip.style.display='block';tip.style.left=Math.min(mx+14,rect.width-195)+'px';tip.style.top=Math.max(48,my-12)+'px';tip.innerHTML=`<b>${esc(hit.class)}</b><br>Trạng thái QA: ${esc(hit.status)}<br>Ưu tiên: ${esc(hit.priority)} · Độ khó: ${esc(hit.difficulty)}<br>Điểm trong hộp: ${esc(hit.points)}`}else tip.style.display='none'});
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.35,Math.min(5,zoom*Math.exp(-e.deltaY*.0012)));draw()},{passive:false});new ResizeObserver(resize).observe(canvas.parentElement);resize();
+</script></body></html>
+"""
+    st.iframe(
+        document.replace("__PAYLOAD__", payload).replace("__HEIGHT__", str(height)),
+        width="stretch",
+        height=height,
+        alt="CVAT Style 3D point cloud viewer không cần WebGL",
+    )
 
 
 @st.cache_data(show_spinner=False)
@@ -104,8 +215,10 @@ def materialize_uploaded_pack(payload: bytes) -> Path:
         destination.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             total_size = sum(item.file_size for item in archive.infolist())
-            if total_size > 250 * 1024 * 1024:
-                raise ValueError("Teaching Pack sau giải nén vượt quá 250 MB")
+            if total_size > MAX_EXTRACTED_UPLOAD_BYTES:
+                raise ValueError("Teaching Pack sau giải nén vượt quá giới hạn 6 GB")
+            if len(archive.infolist()) > MAX_UPLOAD_MEMBERS:
+                raise ValueError("ZIP chứa quá nhiều file")
             root = destination.resolve()
             for item in archive.infolist():
                 target = (destination / item.filename).resolve()
@@ -117,6 +230,73 @@ def materialize_uploaded_pack(payload: bytes) -> Path:
             raise ValueError("Không tìm thấy teacher/manifest.json trong ZIP")
         return candidates[0].parent
     return teacher_manifest.parent
+
+
+def _extract_uploaded_archive(payload: bytes, filename: str, destination: Path) -> None:
+    """Extract ZIP/TAR/TGZ data after validating size, count and member paths."""
+    root = destination.resolve()
+    if zipfile.is_zipfile(io.BytesIO(payload)):
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            members = archive.infolist()
+            if len(members) > MAX_UPLOAD_MEMBERS:
+                raise ValueError("Archive chứa quá nhiều file")
+            if sum(item.file_size for item in members) > MAX_EXTRACTED_UPLOAD_BYTES:
+                raise ValueError("Dataset sau giải nén vượt quá giới hạn 6 GB")
+            for item in members:
+                target = (destination / item.filename).resolve()
+                if target != root and root not in target.parents:
+                    raise ValueError("Archive chứa đường dẫn không an toàn")
+            archive.extractall(destination)
+        return
+
+    try:
+        with tarfile.open(fileobj=io.BytesIO(payload), mode="r:*") as archive:
+            members = archive.getmembers()
+            if len(members) > MAX_UPLOAD_MEMBERS:
+                raise ValueError("Archive chứa quá nhiều file")
+            if sum(item.size for item in members if item.isfile()) > MAX_EXTRACTED_UPLOAD_BYTES:
+                raise ValueError("Dataset sau giải nén vượt quá giới hạn 6 GB")
+            for item in members:
+                if not (item.isfile() or item.isdir()):
+                    raise ValueError("TGZ chứa link hoặc kiểu file đặc biệt không an toàn")
+                target = (destination / item.name).resolve()
+                if target != root and root not in target.parents:
+                    raise ValueError("Archive chứa đường dẫn không an toàn")
+            archive.extractall(destination, filter="data")
+    except tarfile.TarError as error:
+        raise ValueError(
+            f"{filename} không phải ZIP, TGZ hoặc TAR hợp lệ"
+        ) from error
+
+
+def materialize_uploaded_dataset(payload: bytes, filename: str) -> Path:
+    """Safely extract a nuScenes ZIP/TGZ/TAR and return its detected dataroot."""
+    digest = hashlib.sha256(payload).hexdigest()[:16]
+    destination = DEFAULT_RUNS / "dataset_uploads" / digest
+    marker = destination / ".extract-complete"
+    if not marker.is_file():
+        destination.mkdir(parents=True, exist_ok=True)
+        _extract_uploaded_archive(payload, filename, destination)
+        marker.write_text("ok\n", encoding="utf-8")
+    candidates = {
+        scene_file.parent.parent.resolve()
+        for scene_file in destination.rglob("scene.json")
+        if scene_file.parent.name.startswith("v1.0-")
+    }
+    if not candidates:
+        raise ValueError("Không tìm thấy metadata v1.0-*/scene.json trong archive")
+    return max(candidates, key=lambda path: len(list(path.glob("v1.0-*"))))
+
+
+def materialize_uploaded_file(payload: bytes, filename: str, category: str) -> Path:
+    """Persist an uploaded ZIP/CSV under a content-addressed run directory."""
+    digest = hashlib.sha256(payload).hexdigest()[:16]
+    safe_name = Path(filename).name
+    destination = DEFAULT_RUNS / category / digest / safe_name
+    if not destination.is_file():
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(payload)
+    return destination
 
 
 def materialize_submission(payload: bytes) -> Path:
@@ -339,6 +519,11 @@ st.markdown(
       .legend-chip {display:flex;align-items:center;gap:.5rem;color:#cbd5e1;font-size:.72rem}.legend-chip i {width:12px;height:12px;border-radius:4px;box-shadow:0 0 14px currentColor;}
       .pack-gate {padding:1.2rem 1.3rem;border-radius:18px;border:1px solid rgba(34,211,238,.24);background:#091722;margin-top:1.2rem;}
       .pack-gate h4 {color:#f8fafc;margin:.2rem 0 .25rem}.pack-gate p {color:#8195a8;font-size:.78rem;margin:0 0 .8rem;line-height:1.5}
+      .smart-queue {position:relative;overflow:hidden;padding:1.25rem 1.35rem;border-radius:18px;
+        border:1px solid rgba(251,191,36,.25);background:linear-gradient(120deg,rgba(251,191,36,.09),rgba(124,58,237,.06));margin:1rem 0;}
+      .smart-queue:after {content:"P0→P3";position:absolute;right:1rem;top:.45rem;color:rgba(251,191,36,.09);font-size:2.8rem;font-weight:900;}
+      .smart-queue span {color:#fcd34d;font-size:.66rem;font-weight:900;letter-spacing:.14em;text-transform:uppercase;}
+      .smart-queue h4 {color:#f8fafc;margin:.38rem 0 .25rem;font-size:1.08rem}.smart-queue p {color:#8ea0b3;font-size:.78rem;line-height:1.55;margin:0;max-width:760px;}
       code {color:#c4b5fd!important;background:#151f31!important;}
       @media(max-width:760px){.hero{padding:26px 22px}.guide-grid,.report-grid{grid-template-columns:1fr}.hero-meta{gap:.7rem}.dataset-ribbon{grid-template-columns:repeat(2,1fr)}.score-ledger{grid-template-columns:repeat(2,1fr)}.qa-strip{grid-template-columns:repeat(2,1fr)}.release-gate{grid-template-columns:1fr}.release-score{text-align:left}.role-row{grid-template-columns:64px 1fr}.role-row span{grid-column:2}}
     </style>
@@ -371,31 +556,67 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-convert_tab, qa_tab, compare_tab, evaluate_tab, team_tab, usage_tab, report_tab, presentation_tab = st.tabs(
-    ["◈  Converter", "⌖  3D QA Studio", "⇄  GT Compare", "◎  Chấm bài", "◆  Team Dashboard", "▤  Hướng dẫn", "◫  Báo cáo dự án", "▶  Thuyết trình"]
+(
+    convert_tab,
+    qa_tab,
+    tracking_tab,
+    compare_tab,
+    evaluate_tab,
+    cvat_tab,
+) = st.tabs(
+    [
+        "◈  Converter",
+        "⌖  3D QA Studio",
+        "⌁  Tracking Lab",
+        "⇄  GT Compare",
+        "◎  Chấm bài",
+        "⇅  CVAT Sync",
+    ]
 )
 
 with convert_tab:
     section_header("Build workspace", "Tạo teaching pack", "Chọn nguồn dữ liệu và cấu hình. Mỗi lần chạy được lưu độc lập để dễ kiểm tra và tái lập.")
+    dataset_source = st.radio(
+        "Nguồn nuScenes",
+        ["Upload nuScenes TGZ / ZIP", "Dataset mặc định trên máy"],
+        horizontal=True,
+        help="App tự giải nén và tìm thư mục metadata v1.0-* trong .tgz, .tar.gz, .tar hoặc .zip.",
+    )
     source_left, source_right = st.columns([1.8, 1])
+    dataset = ""
     with source_left:
-        dataset = st.text_input(
-            "Thư mục gốc nuScenes",
-            str(DEFAULT_DATASET),
-            help="Thư mục chứa metadata v1.0-* và samples/LIDAR_TOP/.",
-        )
-    try:
-        catalog = scan_dataset(dataset)
-    except Exception as error:
-        catalog = {}
-        st.error(f"Không thể quét dataset: {error}")
+        if dataset_source == "Upload nuScenes TGZ / ZIP":
+            uploaded_dataset = st.file_uploader(
+                "nuScenes dataset (.tgz, .tar.gz, .tar hoặc .zip)",
+                type=["tgz", "gz", "tar", "zip"],
+                key="nuscenes-dataset-upload",
+                help="Có thể upload trực tiếp file blob tải từ nuScenes. Archive cần có metadata v1.0-* và dữ liệu cảm biến tương ứng.",
+            )
+            if uploaded_dataset is not None:
+                try:
+                    dataset = str(
+                        materialize_uploaded_dataset(
+                            uploaded_dataset.getvalue(), uploaded_dataset.name
+                        )
+                    )
+                    st.success(f"Đã giải nén {uploaded_dataset.name} và nhận diện dataset nuScenes")
+                except Exception as error:
+                    st.error(f"Không thể đọc archive nuScenes: {error}")
+        else:
+            dataset = str(DEFAULT_DATASET)
+            st.caption("Dùng data/nuscenes trong thư mục dự án.")
+    catalog = {}
+    if dataset:
+        try:
+            catalog = scan_dataset(dataset)
+        except Exception as error:
+            st.error(f"Không thể quét dataset: {error}")
     with source_right:
         version = st.selectbox(
             "Phiên bản metadata",
             list(catalog) if catalog else ["Không tìm thấy"],
             disabled=not catalog,
         )
-
     if not catalog and DEMO_PACK.is_dir():
         st.markdown(
             """
@@ -503,7 +724,17 @@ with convert_tab:
             )
             mode_col, frame_col, job_col, seed_col = st.columns([1.25, 1, 1, 1])
             with mode_col:
-                mode_label = st.selectbox("Cách lấy frame", ["Ngẫu nhiên phân tán", "Liên tiếp theo thời gian"])
+                mode_label = st.selectbox(
+                    "Cách lấy frame",
+                    [
+                        "Ngẫu nhiên phân tán",
+                        "Liên tiếp theo thời gian",
+                        "Thông minh · Dễ",
+                        "Thông minh · Trung bình",
+                        "Thông minh · Khó",
+                    ],
+                    help="Smart selection chấm độ khó theo số vật thể, số lớp, che khuất và mật độ LiDAR.",
+                )
             with frame_col:
                 frame_count = st.number_input(
                     "Số frame",
@@ -540,9 +771,13 @@ with convert_tab:
                     seed=int(seed),
                     job_count=int(job_count),
                     scene_names=selected_scenes,
-                    selection_mode=(
-                        "random" if mode_label == "Ngẫu nhiên phân tán" else "sequential"
-                    ),
+                    selection_mode={
+                        "Ngẫu nhiên phân tán": "random",
+                        "Liên tiếp theo thời gian": "sequential",
+                        "Thông minh · Dễ": "smart_easy",
+                        "Thông minh · Trung bình": "smart_medium",
+                        "Thông minh · Khó": "smart_hard",
+                    }[mode_label],
                 )
                 st.write("Đóng gói Velodyne XYZI, cân bằng job và chạy validator")
                 st.session_state["conversion"] = result
@@ -622,18 +857,14 @@ with qa_tab:
         unsafe_allow_html=True,
     )
     generated = st.session_state.get("conversion")
-    verified_teacher = VERIFIED_RUN / "pack" / "teacher"
     demo_teacher = DEMO_PACK / "teacher"
-    local_teacher = (
-        Path(generated["pack_dir"]) / "teacher"
-        if generated
-        else verified_teacher if verified_teacher.is_dir()
-        else PROJECT_ROOT / "pack" / "teacher"
-    )
+    qa_source_options = ["Demo tích hợp", "Upload Teaching Pack ZIP"]
+    if generated:
+        qa_source_options.append("Teaching Pack vừa tạo")
     source_mode = st.radio(
         "Nguồn dữ liệu QA",
-        ["Demo tích hợp", "Upload Teaching Pack ZIP", "Thư mục cục bộ"],
-        index=2 if generated else 0,
+        qa_source_options,
+        index=len(qa_source_options) - 1 if generated else 0,
         horizontal=True,
     )
     qa_teacher_dir = ""
@@ -655,11 +886,8 @@ with qa_tab:
                 except Exception as error:
                     st.error(f"Không thể mở ZIP: {error}")
         else:
-            qa_teacher_dir = st.text_input(
-                "Nguồn Teacher Pack",
-                str(local_teacher),
-                help="Thư mục chứa manifest.json và labels/. Point cloud được đọc từ student/ cùng run.",
-            )
+            qa_teacher_dir = str(Path(generated["pack_dir"]) / "teacher")
+            st.success("Đang dùng Teaching Pack của lần convert gần nhất")
     with density_col:
         point_budget = st.select_slider(
             "Mật độ hiển thị",
@@ -744,6 +972,7 @@ with qa_tab:
                     "x": display_points[:, 0],
                     "y": display_points[:, 1],
                     "z": display_points[:, 2],
+                    "signal": scaled,
                     "r": (35 + 55 * scaled).astype(int),
                     "g": (115 + 105 * scaled).astype(int),
                     "b": (150 + 105 * scaled).astype(int),
@@ -754,65 +983,116 @@ with qa_tab:
                 "traffic_cone": [251, 113, 133], "construction_vehicle": [52, 211, 153],
             }
             status_palette = {"Đạt": [52, 211, 153], "Cần xem": [251, 191, 36], "Lỗi": [248, 113, 113]}
-            edge_rows, center_rows = [], []
-            for box, result in visible_pairs:
+            edge_rows, center_rows, top_down_edges = [], [], []
+            for box_index, (box, result) in enumerate(visible_pairs):
                 corners = cuboid_corners(box)
                 color = status_palette[result["status"]]
                 for start, end in BOX_EDGES:
                     edge_rows.append({"path": [corners[start].tolist(), corners[end].tolist()], "color": color})
+                for order, corner_index in enumerate((0, 1, 2, 3, 0)):
+                    top_down_edges.append(
+                        {
+                            "box_id": box_index,
+                            "order": order,
+                            "x": float(corners[corner_index][0]),
+                            "y": float(corners[corner_index][1]),
+                            "status": result["status"],
+                        }
+                    )
                 center_rows.append(
                     {
                         "position": [float(v) for v in box["center_xyz_m"]],
+                        "x": float(box["center_xyz_m"][0]),
+                        "y": float(box["center_xyz_m"][1]),
                         "class": result["teaching_class"],
                         "status": result["status"],
                         "points": result["computed_points"],
+                        "priority": result["review_priority"],
+                        "difficulty": result["difficulty_score"],
                         "color": class_palette.get(result["teaching_class"], [147, 197, 253]),
                     }
                 )
-            layers = [
-                pdk.Layer(
-                    "PointCloudLayer",
-                    point_frame,
-                    get_position="[x, y, z]",
-                    get_color="[r, g, b, 150]",
-                    point_size=2,
-                    coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
-                    pickable=False,
-                ),
-                pdk.Layer(
-                    "PathLayer",
-                    edge_rows,
-                    get_path="path",
-                    get_color="color",
-                    get_width=3,
-                    width_units="pixels",
-                    coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
-                    pickable=False,
-                ),
-                pdk.Layer(
-                    "ScatterplotLayer",
-                    center_rows,
-                    get_position="position",
-                    get_fill_color="color",
-                    get_radius=0.22,
-                    radius_units="meters",
-                    coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
-                    pickable=True,
-                ),
-            ]
-            deck = pdk.Deck(
-                layers=layers,
-                views=[pdk.View(type="OrbitView", controller=True)],
-                initial_view_state=pdk.ViewState(target=[0, 0, 0], zoom=5.2, rotation_x=58, rotation_orbit=-35),
-                tooltip={"html": "<b>{class}</b><br/>QA: {status}<br/>Points in box: {points}"},
-                map_style=None,
+            viewer_mode = st.radio(
+                "Chế độ point cloud",
+                ["CVAT Style 3D", "2D mặt phẳng"],
+                horizontal=True,
+                key=f"qa-viewer-{selected_token}",
+                help="CVAT Style 3D mô phỏng workspace point cloud của CVAT và không cần WebGL.",
             )
-            st.pydeck_chart(deck, width="stretch", height=610)
-            st.markdown(
-                '<div class="qa-note"><b>Điều khiển:</b> kéo để xoay · cuộn để zoom · rê chuột lên tâm hộp để xem lớp và số điểm. '
-                'Wireframe xanh = đạt, vàng = cần xem, đỏ = lỗi hình học.</div>',
-                unsafe_allow_html=True,
-            )
+            if viewer_mode == "CVAT Style 3D":
+                render_canvas_3d(point_frame, edge_rows, center_rows, height=560)
+                viewer_note = (
+                    "<b>CVAT Style 3D:</b> chọn Perspective/Top/Front/Left, đổi màu theo độ cao hoặc "
+                    "cường độ, chỉnh cỡ điểm và rê chuột lên cuboid để xem QA. Renderer không phụ thuộc WebGL."
+                )
+            else:
+                chart_points = point_frame
+                if len(chart_points) > 7_500:
+                    chart_indices = np.linspace(0, len(chart_points) - 1, 7_500, dtype=int)
+                    chart_points = chart_points.iloc[chart_indices]
+                point_chart = (
+                    alt.Chart(chart_points)
+                    .mark_circle(size=7, opacity=0.42)
+                    .encode(
+                        x=alt.X("x:Q", title="X · LIDAR_TOP (m)", scale=alt.Scale(zero=False)),
+                        y=alt.Y("y:Q", title="Y · LIDAR_TOP (m)", scale=alt.Scale(zero=False)),
+                        color=alt.Color(
+                            "signal:Q",
+                            title="Cường độ",
+                            scale=alt.Scale(range=["#17364a", "#67e8f9"]),
+                        ),
+                        tooltip=[
+                            alt.Tooltip("x:Q", format=".2f"),
+                            alt.Tooltip("y:Q", format=".2f"),
+                            alt.Tooltip("z:Q", format=".2f"),
+                        ],
+                    )
+                )
+                box_frame = pd.DataFrame(top_down_edges)
+                center_frame = pd.DataFrame(center_rows)
+                chart_layers = [point_chart]
+                if not box_frame.empty:
+                    chart_layers.append(
+                        alt.Chart(box_frame)
+                        .mark_line(strokeWidth=3)
+                        .encode(
+                            x="x:Q",
+                            y="y:Q",
+                            detail="box_id:N",
+                            order="order:Q",
+                            color=alt.Color(
+                                "status:N",
+                                title="QA",
+                                scale=alt.Scale(
+                                    domain=["Đạt", "Cần xem", "Lỗi"],
+                                    range=["#34d399", "#fbbf24", "#f87171"],
+                                ),
+                            ),
+                        )
+                    )
+                if not center_frame.empty:
+                    chart_layers.append(
+                        alt.Chart(center_frame)
+                        .mark_point(filled=True, size=95, stroke="#07111b", strokeWidth=1.5)
+                        .encode(
+                            x="x:Q",
+                            y="y:Q",
+                            color=alt.Color("status:N", legend=None),
+                            tooltip=["class:N", "status:N", "priority:N", "difficulty:Q", "points:Q"],
+                        )
+                    )
+                top_down_chart = (
+                    alt.layer(*chart_layers)
+                    .resolve_scale(color="independent")
+                    .properties(height=560)
+                    .interactive()
+                )
+                st.altair_chart(top_down_chart, width="stretch")
+                viewer_note = (
+                    "<b>2D mặt phẳng:</b> kéo để pan · cuộn để zoom · cuboid được chiếu xuống mặt phẳng LIDAR_TOP. "
+                    "Xanh = đạt, vàng = cần xem, đỏ = lỗi hình học."
+                )
+            st.markdown(f'<div class="qa-note">{viewer_note}</div>', unsafe_allow_html=True)
 
             student_root = Path(qa_teacher_dir).parent / "student"
             camera_files = []
@@ -844,6 +1124,8 @@ with qa_tab:
                         "W/L/H": " · ".join(f"{float(v):.2f}" for v in size),
                         "Điểm metadata": row["source_points"],
                         "Điểm tính lại": row["computed_points"],
+                        "Độ khó": f'{row["difficulty_score"]}/100 · {row["difficulty_level"]}',
+                        "Ưu tiên": row["review_priority"],
                         "Nhận xét": row["reason"],
                     }
                 )
@@ -906,9 +1188,9 @@ with qa_tab:
                 )
             with release_right:
                 st.download_button(
-                    "Tải pack đã duyệt",
+                    "Tải Teaching Pack",
                     pack_zip_bytes(str(Path(qa_teacher_dir).parent)),
-                    f"approved-pack-{selected_token[:8]}.zip",
+                    f"teaching-pack-{selected_token[:8]}.zip",
                     "application/zip",
                     disabled=not (gate_ready and confirmed),
                     width="stretch",
@@ -945,10 +1227,86 @@ with qa_tab:
                         "Cần xem": frame["review_count"],
                         "Lỗi": frame["failed_count"],
                         "Health": f'{frame["health_score"]:.1%}',
+                        "Độ khó TB": f'{frame["average_difficulty"]:.1f}/100',
+                        "Rủi ro cao nhất": f'{frame["max_difficulty"]}/100',
                     }
                     for index, frame in enumerate(pack_audit["frames"])
                 ]
                 st.dataframe(audit_rows, width="stretch", hide_index=True)
+                review_queue = pack_audit["review_queue"]
+                priority_critical = sum(row["priority"] in {"P0", "P1"} for row in review_queue)
+                priority_context = sum(row["priority"] == "P2" for row in review_queue)
+                auto_clear = pack_audit["box_count"] - len(review_queue)
+                st.markdown(
+                    '<div class="smart-queue"><span>Explainable QA Intelligence</span>'
+                    '<h4>Smart Review Queue · xử lý cuboid rủi ro trước</h4>'
+                    '<p>Điểm độ khó kết hợp khoảng cách, mật độ LiDAR, kích thước, metadata drift và geometry. '
+                    'Mỗi cuboid có lý do cùng hành động đề xuất, giúp reviewer không phải duyệt tuần tự.</p></div>',
+                    unsafe_allow_html=True,
+                )
+                queue_a, queue_b, queue_c, queue_d = st.columns(4)
+                with queue_a:
+                    metric_card("P0–P1", str(priority_critical), "Sửa hoặc review ngay", "amber")
+                with queue_b:
+                    metric_card("P2", str(priority_context), "Đối chiếu đa cảm biến", "violet")
+                with queue_c:
+                    metric_card("Auto-clear", str(auto_clear), "Có thể duyệt sampling", "green")
+                with queue_d:
+                    metric_card("Difficulty TB", f'{pack_audit["average_difficulty"]:.1f}', "Thang điểm 100", "cyan")
+
+                insights_frame = pd.DataFrame(pack_audit["box_insights"])
+                if not insights_frame.empty:
+                    difficulty_chart = (
+                        alt.Chart(insights_frame)
+                        .mark_circle(opacity=0.82, stroke="#07111b", strokeWidth=1)
+                        .encode(
+                            x=alt.X("distance_m:Q", title="Khoảng cách tới ego (m)"),
+                            y=alt.Y("computed_points:Q", title="Điểm LiDAR trong cuboid"),
+                            size=alt.Size("difficulty_score:Q", title="Độ khó", scale=alt.Scale(range=[70, 520])),
+                            color=alt.Color(
+                                "priority:N",
+                                title="Ưu tiên",
+                                scale=alt.Scale(
+                                    domain=["P0", "P1", "P2", "P3"],
+                                    range=["#f87171", "#fbbf24", "#a78bfa", "#34d399"],
+                                ),
+                            ),
+                            tooltip=[
+                                alt.Tooltip("frame:Q", title="Frame"),
+                                alt.Tooltip("teaching_class:N", title="Lớp"),
+                                alt.Tooltip("priority:N", title="Ưu tiên"),
+                                alt.Tooltip("difficulty_score:Q", title="Độ khó"),
+                                alt.Tooltip("reason:N", title="Lý do"),
+                            ],
+                        )
+                        .properties(height=310)
+                    )
+                    st.altair_chart(difficulty_chart, width="stretch")
+
+                if review_queue:
+                    queue_rows = [
+                        {
+                            "Ưu tiên": row["priority"],
+                            "Frame": row["frame"],
+                            "Lớp": row["teaching_class"],
+                            "Độ khó": f'{row["difficulty_score"]}/100',
+                            "Khoảng cách": f'{row["distance_m"]:.1f} m',
+                            "Point support": row["computed_points"],
+                            "Vì sao": row["reason"],
+                            "Hành động": row["recommended_action"],
+                        }
+                        for row in review_queue
+                    ]
+                    st.dataframe(queue_rows, width="stretch", hide_index=True)
+                else:
+                    st.success("Không có cuboid P0–P2. Toàn bộ pack có thể review theo sampling.")
+                st.download_button(
+                    "Tải Smart Review Queue",
+                    json.dumps(review_queue, ensure_ascii=False, indent=2),
+                    "m43-smart-review-queue.json",
+                    "application/json",
+                    width="stretch",
+                )
                 pack_confirmed = st.checkbox(
                     "Tôi xác nhận đã duyệt toàn bộ Teaching Pack",
                     disabled=not pack_audit["release_ready"],
@@ -983,6 +1341,197 @@ with qa_tab:
                         disabled=not (pack_audit["release_ready"] and pack_confirmed),
                         width="stretch",
                     )
+
+with tracking_tab:
+    section_header(
+        "Temporal intelligence",
+        "3D Tracking & Smart Frame Lab",
+        "Nối cuboid theo instance_token, hiển thị quỹ đạo, phát hiện ID switch và tạo bộ bài theo độ khó.",
+    )
+    st.markdown(
+        """
+        <div class="info-strip"><strong>⌁</strong><p><b>Tracking thật theo chuỗi thời gian.</b>
+        Mỗi observation giữ nguyên <code>instance_token</code> của nuScenes. Khi có submission,
+        hệ thống ghép cuboid theo lớp và khoảng cách tâm rồi báo thời điểm ID bị đổi.</p></div>
+        """,
+        unsafe_allow_html=True,
+    )
+    tracking_generated = st.session_state.get("conversion")
+    tracking_source_options = ["Demo tích hợp", "Upload Teaching Pack ZIP"]
+    if tracking_generated:
+        tracking_source_options.append("Teaching Pack vừa tạo")
+    tracking_source_mode = st.radio(
+        "Nguồn Teacher Pack",
+        tracking_source_options,
+        index=len(tracking_source_options) - 1 if tracking_generated else 0,
+        horizontal=True,
+        key="tracking-source-mode",
+    )
+    tracking_source, tracking_upload_col = st.columns([1.5, 1])
+    tracking_teacher_dir = ""
+    with tracking_source:
+        if tracking_source_mode == "Demo tích hợp":
+            tracking_teacher_dir = str(DEMO_PACK / "teacher")
+            st.caption("Dùng chuỗi tracking mẫu đi kèm dự án.")
+        elif tracking_source_mode == "Upload Teaching Pack ZIP":
+            tracking_pack_upload = st.file_uploader(
+                "Teaching Pack cho Tracking (.zip)",
+                type=["zip"],
+                key="tracking-pack-upload",
+            )
+            if tracking_pack_upload is not None:
+                try:
+                    tracking_teacher_dir = str(
+                        materialize_uploaded_pack(tracking_pack_upload.getvalue())
+                    )
+                    st.success("Đã tự nhận diện teacher/manifest.json")
+                except Exception as error:
+                    st.error(f"Không thể mở Teaching Pack: {error}")
+        else:
+            tracking_teacher_dir = str(
+                Path(tracking_generated["pack_dir"]) / "teacher"
+            )
+            st.success("Đang dùng Teaching Pack của lần convert gần nhất")
+    with tracking_upload_col:
+        tracking_submission_zip = st.file_uploader(
+            "Submission để dò ID switch (tùy chọn)",
+            type=["zip"],
+            key="tracking-submission",
+        )
+    try:
+        tracking_submission_dir = (
+            materialize_submission(tracking_submission_zip.getvalue())
+            if tracking_submission_zip is not None
+            else None
+        )
+        if not tracking_teacher_dir:
+            raise ValueError("Hãy upload Teaching Pack để bắt đầu phân tích")
+        tracking_report = analyze_tracking(Path(tracking_teacher_dir), tracking_submission_dir)
+        curriculum_rows = rank_teacher_frames(Path(tracking_teacher_dir))
+    except Exception as error:
+        tracking_report = None
+        curriculum_rows = []
+        st.error(f"Không thể phân tích tracking: {error}")
+
+    if tracking_report:
+        track_a, track_b, track_c, track_d = st.columns(4)
+        with track_a:
+            metric_card("Chuỗi đối tượng", str(tracking_report["track_count"]), "instance_token", "violet")
+        with track_b:
+            metric_card("Track nhiều frame", str(tracking_report["multi_frame_track_count"]), "Có quỹ đạo thời gian", "cyan")
+        with track_c:
+            metric_card("ID switch", str(tracking_report["id_switch_count"]), "Đổi ID sau khi matching", "amber")
+        with track_d:
+            metric_card("Observation", str(tracking_report["observation_count"]), f'{tracking_report["frame_count"]} frame', "green")
+
+        trajectory_frame = pd.DataFrame(tracking_report["trajectories"])
+        multi_tokens = {
+            row["instance_token"]
+            for row in tracking_report["tracks"]
+            if row["frame_count"] > 1
+        }
+        trajectory_frame = trajectory_frame[
+            trajectory_frame["instance_token"].isin(multi_tokens)
+        ]
+        if not trajectory_frame.empty:
+            trajectory_frame["Track"] = trajectory_frame["instance_token"].str[:8]
+            trajectory_chart = (
+                alt.Chart(trajectory_frame)
+                .mark_line(point=alt.OverlayMarkDef(size=85, filled=True), strokeWidth=3)
+                .encode(
+                    x=alt.X("x:Q", title="X · LIDAR_TOP (m)"),
+                    y=alt.Y("y:Q", title="Y · LIDAR_TOP (m)"),
+                    detail="instance_token:N",
+                    order="frame_index:Q",
+                    color=alt.Color("teaching_class:N", title="Lớp"),
+                    tooltip=[
+                        alt.Tooltip("Track:N"),
+                        alt.Tooltip("teaching_class:N", title="Lớp"),
+                        alt.Tooltip("frame_index:Q", title="Frame"),
+                        alt.Tooltip("x:Q", format=".2f"),
+                        alt.Tooltip("y:Q", format=".2f"),
+                        alt.Tooltip("num_lidar_pts:Q", title="LiDAR points"),
+                    ],
+                )
+                .properties(height=430)
+                .interactive()
+            )
+            st.altair_chart(trajectory_chart, width="stretch")
+        else:
+            st.info("Pack hiện tại chưa có instance xuất hiện ở từ hai frame trở lên.")
+
+        tracking_table = [
+            {
+                "Instance": row["instance_token"][:12] + "…",
+                "Lớp": row["teaching_class"],
+                "Số frame": row["frame_count"],
+                "Frame đầu–cuối": f'{row["first_frame"]}–{row["last_frame"]}',
+                "Quãng đường": f'{row["distance_m"]:.2f} m',
+                "Vận tốc TB": f'{row["average_speed_mps"]:.2f} m/s',
+            }
+            for row in tracking_report["tracks"]
+        ]
+        st.dataframe(tracking_table, width="stretch", hide_index=True)
+        if tracking_report["submission_analyzed"]:
+            if tracking_report["id_switches"]:
+                st.error(
+                    f'Phát hiện {tracking_report["id_switch_count"]} ID switch. '
+                    "Các frame bên dưới cần được sửa track ID."
+                )
+                st.dataframe(tracking_report["id_switches"], width="stretch", hide_index=True)
+            else:
+                st.success("Không phát hiện ID switch trong các cuboid ghép được.")
+        else:
+            st.caption("Upload submission ZIP để kích hoạt bộ phát hiện ID switch.")
+
+        section_header(
+            "Curriculum builder",
+            "Chọn frame thông minh",
+            "Mỗi frame được chấm theo số vật thể, độ đa dạng lớp, che khuất, khoảng cách và point support.",
+        )
+        curriculum_level_col, curriculum_count_col = st.columns([1.4, 1])
+        with curriculum_level_col:
+            curriculum_level = st.segmented_control(
+                "Mức bài học",
+                ["Dễ", "Trung bình", "Khó"],
+                default="Trung bình",
+                key="curriculum-level",
+            )
+        with curriculum_count_col:
+            curriculum_count = st.number_input(
+                "Số frame đề xuất",
+                min_value=1,
+                max_value=max(1, len(curriculum_rows)),
+                value=min(10, max(1, len(curriculum_rows))),
+                key="curriculum-count",
+            )
+        selected_curriculum = select_curriculum_frames(
+            Path(tracking_teacher_dir),
+            curriculum_level or "Trung bình",
+            int(curriculum_count),
+        )
+        curriculum_table = [
+            {
+                "Frame": row["frame_index"] + 1,
+                "Sample token": row["sample_token"],
+                "Mức tự động": row["difficulty_level"],
+                "Điểm khó": row["difficulty_score"],
+                "Vật thể": row["object_count"],
+                "Số lớp": row["class_count"],
+                "Che khuất": row["occluded_count"],
+                "LiDAR thưa": row["sparse_count"],
+                "Giải thích": row["reason"],
+            }
+            for row in selected_curriculum
+        ]
+        st.dataframe(curriculum_table, width="stretch", hide_index=True)
+        st.download_button(
+            "Tải danh sách frame thông minh",
+            json.dumps(selected_curriculum, ensure_ascii=False, indent=2),
+            f"m43-smart-frames-{(curriculum_level or 'medium').lower()}.json",
+            "application/json",
+            width="stretch",
+        )
 
 with compare_tab:
     section_header(
@@ -1076,53 +1625,123 @@ with compare_tab:
             "x": compare_points[:, 0],
             "y": compare_points[:, 1],
             "z": compare_points[:, 2],
+            "signal": compare_scaled,
             "r": (24 + 46 * compare_scaled).astype(int),
             "g": (76 + 90 * compare_scaled).astype(int),
             "b": (104 + 110 * compare_scaled).astype(int),
         }
     )
-    compare_edges = []
+    compare_edges, compare_top_edges = [], []
+    outline_index = 0
     for result in comparison["truth_results"]:
         color = [52, 211, 153] if result["status"] == "Ghép đúng" else [248, 113, 113]
+        outline_status = (
+            "Teacher · ghép đúng" if result["status"] == "Ghép đúng" else "Teacher · còn thiếu"
+        )
         corners = cuboid_corners(result["box"])
         for start, end in BOX_EDGES:
             compare_edges.append(
                 {"path": [corners[start].tolist(), corners[end].tolist()], "color": color, "width": 4}
             )
+        for order, corner_index in enumerate((0, 1, 2, 3, 0)):
+            compare_top_edges.append(
+                {
+                    "outline_id": outline_index,
+                    "order": order,
+                    "x": float(corners[corner_index][0]),
+                    "y": float(corners[corner_index][1]),
+                    "status": outline_status,
+                }
+            )
+        outline_index += 1
     for result in comparison["prediction_results"]:
         color = [34, 211, 238] if result["status"] == "Ghép đúng" else [251, 191, 36]
+        outline_status = (
+            "Student · ghép đúng" if result["status"] == "Ghép đúng" else "Student · dư / sai"
+        )
         corners = cuboid_corners(result["box"])
         for start, end in BOX_EDGES:
             compare_edges.append(
                 {"path": [corners[start].tolist(), corners[end].tolist()], "color": color, "width": 2}
             )
-    comparison_deck = pdk.Deck(
-        layers=[
-            pdk.Layer(
-                "PointCloudLayer",
-                compare_point_frame,
-                get_position="[x, y, z]",
-                get_color="[r, g, b, 135]",
-                point_size=2,
-                coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
-            ),
-            pdk.Layer(
-                "PathLayer",
-                compare_edges,
-                get_path="path",
-                get_color="color",
-                get_width="width",
-                width_units="pixels",
-                coordinate_system="COORDINATE_SYSTEM.CARTESIAN",
-            ),
-        ],
-        views=[pdk.View(type="OrbitView", controller=True)],
-        initial_view_state=pdk.ViewState(
-            target=[0, 0, 0], zoom=5.2, rotation_x=58, rotation_orbit=-35
-        ),
-        map_style=None,
+        for order, corner_index in enumerate((0, 1, 2, 3, 0)):
+            compare_top_edges.append(
+                {
+                    "outline_id": outline_index,
+                    "order": order,
+                    "x": float(corners[corner_index][0]),
+                    "y": float(corners[corner_index][1]),
+                    "status": outline_status,
+                }
+            )
+        outline_index += 1
+
+    comparison_viewer = st.radio(
+        "Chế độ so sánh point cloud",
+        ["CVAT Style 3D", "2D mặt phẳng"],
+        horizontal=True,
+        key=f"compare-viewer-{comparison_token}",
+        help="CVAT Style 3D hoạt động cả khi WebGL bị trình duyệt hoặc GPU chặn.",
     )
-    st.pydeck_chart(comparison_deck, width="stretch", height=620)
+    if comparison_viewer == "CVAT Style 3D":
+        render_canvas_3d(compare_point_frame, compare_edges, height=560)
+    else:
+        chart_compare_points = compare_point_frame
+        if len(chart_compare_points) > 7_500:
+            chart_compare_indices = np.linspace(
+                0, len(chart_compare_points) - 1, 7_500, dtype=int
+            )
+            chart_compare_points = chart_compare_points.iloc[chart_compare_indices]
+        compare_cloud_chart = (
+            alt.Chart(chart_compare_points)
+            .mark_circle(size=7, opacity=0.38)
+            .encode(
+                x=alt.X("x:Q", title="X · LIDAR_TOP (m)", scale=alt.Scale(zero=False)),
+                y=alt.Y("y:Q", title="Y · LIDAR_TOP (m)", scale=alt.Scale(zero=False)),
+                color=alt.Color(
+                    "signal:Q",
+                    title="Cường độ",
+                    scale=alt.Scale(range=["#142a3a", "#67e8f9"]),
+                ),
+                tooltip=[
+                    alt.Tooltip("x:Q", format=".2f"),
+                    alt.Tooltip("y:Q", format=".2f"),
+                    alt.Tooltip("z:Q", format=".2f"),
+                ],
+            )
+        )
+        compare_outline_frame = pd.DataFrame(compare_top_edges)
+        compare_outline_chart = (
+            alt.Chart(compare_outline_frame)
+            .mark_line(strokeWidth=3)
+            .encode(
+                x="x:Q",
+                y="y:Q",
+                detail="outline_id:N",
+                order="order:Q",
+                color=alt.Color(
+                    "status:N",
+                    title="Cuboid",
+                    scale=alt.Scale(
+                        domain=[
+                            "Teacher · ghép đúng",
+                            "Student · ghép đúng",
+                            "Teacher · còn thiếu",
+                            "Student · dư / sai",
+                        ],
+                        range=["#34d399", "#22d3ee", "#f87171", "#fbbf24"],
+                    ),
+                ),
+                tooltip=["status:N"],
+            )
+        )
+        comparison_chart = (
+            alt.layer(compare_cloud_chart, compare_outline_chart)
+            .resolve_scale(color="independent")
+            .properties(height=560)
+            .interactive()
+        )
+        st.altair_chart(comparison_chart, width="stretch")
     comparison_rows = []
     for result in comparison["truth_results"]:
         comparison_rows.append(
@@ -1170,23 +1789,50 @@ with evaluate_tab:
     section_header("Evaluation studio", "Chấm bài cuboid 3D", "So sánh bài nộp với Teacher Ground Truth bằng class và khoảng cách tâm cuboid.")
     st.markdown('<div class="info-strip"><strong>◎</strong><p>ZIP bài nộp cần chứa các file <code>&lt;sample_token&gt;.json</code>. Bộ chấm ghép cuboid cùng class trong ngưỡng tâm đã chọn.</p></div>', unsafe_allow_html=True)
     generated = st.session_state.get("conversion")
-    default_teacher = (
-        Path(generated["pack_dir"]) / "teacher"
-        if generated
-        else DEMO_PACK / "teacher"
-        if (DEMO_PACK / "teacher").is_dir()
-        else PROJECT_ROOT / "pack" / "teacher"
+    grading_source_options = ["Demo tích hợp", "Upload Teaching Pack ZIP"]
+    if generated:
+        grading_source_options.append("Teaching Pack vừa tạo")
+    grading_source_mode = st.radio(
+        "Nguồn Teacher Ground Truth",
+        grading_source_options,
+        index=len(grading_source_options) - 1 if generated else 0,
+        horizontal=True,
+        key="grading-source-mode",
     )
-    if "teacher_dir" not in st.session_state:
-        st.session_state["teacher_dir"] = str(default_teacher)
+    teacher_dir = ""
     with st.container(border=True):
-        teacher_dir = st.text_input("Thư mục Teacher", key="teacher_dir")
         upload_col, threshold_col = st.columns([1.6, 1])
         with upload_col:
+            if grading_source_mode == "Demo tích hợp":
+                teacher_dir = str(DEMO_PACK / "teacher")
+                st.caption("Teacher GT demo được nạp tự động.")
+            elif grading_source_mode == "Upload Teaching Pack ZIP":
+                grading_pack_upload = st.file_uploader(
+                    "Teacher Ground Truth (.zip)",
+                    type=["zip"],
+                    key="grading-pack-upload",
+                    help="App tự tìm teacher/manifest.json trong Teaching Pack.",
+                )
+                if grading_pack_upload is not None:
+                    try:
+                        teacher_dir = str(
+                            materialize_uploaded_pack(grading_pack_upload.getvalue())
+                        )
+                        st.success("Đã nhận diện Teacher Ground Truth")
+                    except Exception as error:
+                        st.error(f"Không thể mở Teaching Pack: {error}")
+            else:
+                teacher_dir = str(Path(generated["pack_dir"]) / "teacher")
+                st.success("Đang dùng Ground Truth của lần convert gần nhất")
             submission = st.file_uploader("Bài nộp của sinh viên (.zip)", type=["zip"])
         with threshold_col:
             threshold = st.slider("Ngưỡng ghép tâm (m)", 0.25, 5.0, 2.0, 0.25)
-        grade = st.button("Chạy bộ chấm", type="primary", disabled=submission is None, width="stretch")
+        grade = st.button(
+            "Chạy bộ chấm",
+            type="primary",
+            disabled=submission is None or not teacher_dir,
+            width="stretch",
+        )
     if grade:
         try:
             with tempfile.TemporaryDirectory(prefix="m43-submission-") as directory:
@@ -1241,177 +1887,270 @@ with evaluate_tab:
             ]
             st.dataframe(frame_rows, width="stretch", hide_index=True)
 
-with team_tab:
+with cvat_tab:
     section_header(
-        "Annotation operations",
-        "Team Command Center",
-        "Theo dõi khối lượng, owner kỹ thuật và trạng thái review của năm thành viên trong pilot.",
+        "One-click delivery",
+        "CVAT API Sync Center",
+        "Tạo project/task 3D, nạp Student ZIP, chia năm job rồi kéo annotation về để chấm tự động.",
     )
-    team_rows = [
-        {"Mã": "04068", "Thành viên": "Vũ Đức Toàn", "Vai trò": "Lead · Annotation Ops", "Cuboid": 25, "Review": "Approved", "Tiến độ": 100},
-        {"Mã": "03072", "Thành viên": "Nguyễn Đại", "Vai trò": "Cloud DevOps · Web", "Cuboid": 25, "Review": "Approved", "Tiến độ": 100},
-        {"Mã": "03318", "Thành viên": "Nguyễn Thanh Sơn", "Vai trò": "Computer Vision · App", "Cuboid": 25, "Review": "Approved", "Tiến độ": 100},
-        {"Mã": "03347", "Thành viên": "Hoàng Quang Trường", "Vai trò": "Data Platform · QA", "Cuboid": 24, "Review": "Approved", "Tiến độ": 100},
-        {"Mã": "03065", "Thành viên": "Đặng Hoàng Gia", "Vai trò": "3D LiDAR · CVAT", "Cuboid": 24, "Review": "Approved", "Tiến độ": 100},
-    ]
-    total_cuboids = sum(row["Cuboid"] for row in team_rows)
-    top_a, top_b, top_c, top_d = st.columns(4)
-    with top_a:
-        metric_card("Thành viên", "5/5", "Đủ owner theo năng lực", "violet")
-    with top_b:
-        metric_card("Pilot cuboid", f"{total_cuboids}", "Đã cân bằng 5 job", "cyan")
-    with top_c:
-        metric_card("Review hoàn tất", "5/5", "Không còn job chờ", "green")
-    with top_d:
-        metric_card("Độ lệch tải", "1 cuboid", "Max 25 · Min 24", "amber")
+    st.markdown(
+        """
+        <div class="info-strip"><strong>⇅</strong><p>Integration dùng <b>CVAT SDK chính thức</b>.
+        Access token chỉ được dùng trong lần bấm nút hiện tại và không được ghi vào file hoặc session state.
+        Task trong project kế thừa đúng 11 label cuboid.</p></div>
+        """,
+        unsafe_allow_html=True,
+    )
+    conversion_result = st.session_state.get("conversion")
+    default_assignments = conversion_result["assignments_csv"] if conversion_result else ""
+    default_frame_count = (
+        int(conversion_result["metadata"]["sample_count"])
+        if conversion_result
+        else len(teacher_samples(DEMO_PACK / "teacher"))
+    )
 
-    card_columns = st.columns(5)
-    for index, member in enumerate(team_rows):
-        with card_columns[index]:
-            st.markdown(
-                f'<div class="team-card"><div class="team-id">TV{index + 1} · {member["Mã"]}</div>'
-                f'<h4>{member["Thành viên"]}</h4><p>{member["Vai trò"]}</p>'
-                f'<div class="team-load"><span>{member["Cuboid"]} cuboid</span><b>{member["Tiến độ"]}%</b></div></div>',
-                unsafe_allow_html=True,
+    with st.container(border=True):
+        cvat_host_col, cvat_token_col = st.columns([1.2, 1])
+        with cvat_host_col:
+            cvat_host = st.text_input(
+                "CVAT Server URL",
+                value="http://localhost:8080",
+                key="cvat-sync-host",
             )
-
-    chart_col, table_col = st.columns([1.05, 1.45])
-    team_frame = pd.DataFrame(team_rows)
-    with chart_col:
-        with st.container(border=True):
-            st.markdown("#### Cân bằng khối lượng")
-            workload_chart = (
-                alt.Chart(team_frame)
-                .mark_bar(cornerRadiusEnd=7, color="#22d3ee")
-                .encode(
-                    x=alt.X("Cuboid:Q", scale=alt.Scale(domain=[0, 28]), title=None),
-                    y=alt.Y("Thành viên:N", sort=None, title=None),
-                    tooltip=["Thành viên", "Vai trò", "Cuboid", "Review"],
+        with cvat_token_col:
+            cvat_token = st.text_input(
+                "Personal Access Token",
+                type="password",
+                key="cvat-sync-token",
+                help="CVAT → Profile → Security. Token không được lưu vào dự án.",
+            )
+        cvat_path_col, cvat_org_col = st.columns([1.5, 1])
+        with cvat_path_col:
+            student_source_options = ["Upload Student CVAT ZIP"]
+            if conversion_result:
+                student_source_options.insert(0, "Student ZIP vừa tạo")
+            cvat_student_source = st.radio(
+                "Nguồn dữ liệu Student",
+                student_source_options,
+                horizontal=True,
+                key="cvat-student-source",
+            )
+            cvat_student_zip = None
+            if cvat_student_source == "Student ZIP vừa tạo":
+                cvat_student_zip = Path(conversion_result["student_zip"])
+                st.success("Đã nạp Student ZIP của lần convert gần nhất")
+            else:
+                cvat_student_upload = st.file_uploader(
+                    "Student CVAT ZIP (.zip)",
+                    type=["zip"],
+                    key="cvat-student-upload",
                 )
-                .properties(height=285)
+                if cvat_student_upload is not None:
+                    cvat_student_zip = materialize_uploaded_file(
+                        cvat_student_upload.getvalue(),
+                        cvat_student_upload.name,
+                        "cvat_student_uploads",
+                    )
+                    st.success("Student ZIP đã sẵn sàng để upload lên CVAT")
+        with cvat_org_col:
+            cvat_organization = st.text_input(
+                "Organization slug (tùy chọn)",
+                key="cvat-organization",
             )
-            st.altair_chart(workload_chart, width="stretch")
-    with table_col:
-        with st.container(border=True):
-            st.markdown("#### Ownership và review chéo")
-            ownership_rows = [
-                {"Workstream": "Scope · rubric · release", "Owner": "Vũ Đức Toàn", "Reviewer": "Hoàng Quang Trường"},
-                {"Workstream": "Cloud · CI/CD · deployment", "Owner": "Nguyễn Đại", "Reviewer": "Nguyễn Thanh Sơn"},
-                {"Workstream": "Web app · scorer · visual QA", "Owner": "Nguyễn Thanh Sơn", "Reviewer": "Đặng Hoàng Gia"},
-                {"Workstream": "Loader · validator · data QA", "Owner": "Hoàng Quang Trường", "Reviewer": "Vũ Đức Toàn"},
-                {"Workstream": "Geometry · PCD · CVAT", "Owner": "Đặng Hoàng Gia", "Reviewer": "Nguyễn Đại"},
-            ]
-            st.dataframe(ownership_rows, width="stretch", hide_index=True)
-    st.download_button(
-        "Tải bảng phân công CSV",
-        team_frame.to_csv(index=False).encode("utf-8-sig"),
-        "m43-team-dashboard.csv",
-        "text/csv",
-        width="stretch",
-    )
-
-with usage_tab:
-    section_header("User guide", "Hướng dẫn sử dụng từ đầu đến cuối", "Quy trình dành cho người chuẩn bị dữ liệu, sinh viên gán nhãn và giảng viên chấm bài.")
-    st.markdown(
-        """
-        <div class="guide-grid">
-          <div class="guide-card"><div class="num">BƯỚC 01 · DATASET</div><h3>Chuẩn bị nuScenes</h3><p>Giải nén metadata và các gói LiDAR, camera vào cùng thư mục <code>data/nuscenes</code>. App tự nhận diện Mini và Trainval.</p></div>
-          <div class="guide-card"><div class="num">BƯỚC 02 · CONVERT</div><h3>Tạo Teaching Pack</h3><p>Chọn phiên bản, scene, số frame, số job và seed. App tạo Student ZIP, Teacher Pack, nhãn và file phân công.</p></div>
-          <div class="guide-card"><div class="num">BƯỚC 03 · 3D QA</div><h3>Duyệt Teacher Ground Truth</h3><p>Mở 3D QA Studio, chọn frame và xử lý các cuboid màu vàng hoặc đỏ trước khi phát hành Teacher Pack.</p></div>
-          <div class="guide-card"><div class="num">BƯỚC 04 · CVAT</div><h3>Tạo task và gán nhãn</h3><p>Nạp Student ZIP, kiểm tra point cloud cùng sáu camera. Sinh viên vẽ cuboid; Teacher Pack không được chia sẻ.</p></div>
-          <div class="guide-card"><div class="num">BƯỚC 05 · EXPORT</div><h3>Xuất bài nộp</h3><p>Đóng gói các file <code>&lt;sample_token&gt;.json</code> thành ZIP. Tên token phải giữ nguyên để bộ chấm ghép đúng frame.</p></div>
-          <div class="guide-card"><div class="num">BƯỚC 06 · SCORE</div><h3>Đọc báo cáo chấm</h3><p>Ưu tiên tổng GT, số đã vẽ, số ghép đúng, số thiếu và số dư. Sau đó dùng precision, recall và sai số tâm để giải thích chất lượng.</p></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    with st.container(border=True):
-        st.markdown("#### Kiểm tra nhanh khi CVAT chỉ hiện LiDAR")
-        st.markdown(
-            "Mở task đã tạo từ Student ZIP mới nhất, chọn bố cục **3D + Related images**, rồi kiểm tra "
-            "thư mục `related_images/` trong ZIP. Gói đã kiểm chứng có **60 ảnh camera cho 10 frame**. "
-            "Task mẫu cục bộ: [CVAT task 33](http://localhost:8080/tasks/33/jobs/33)."
+        cvat_project_col, cvat_task_col = st.columns(2)
+        with cvat_project_col:
+            cvat_project_name = st.text_input(
+                "Tên project",
+                value="M43 · nuScenes 3D Teaching Pack",
+                key="cvat-project-name",
+            )
+        with cvat_task_col:
+            cvat_task_name = st.text_input(
+                "Tên task",
+                value="M43 · Student 3D Cuboid",
+                key="cvat-task-name",
+            )
+        cvat_frame_col, cvat_job_col = st.columns(2)
+        with cvat_frame_col:
+            cvat_frame_count = st.number_input(
+                "Số frame upload",
+                min_value=1,
+                value=max(1, default_frame_count),
+                key="cvat-frame-count",
+            )
+        with cvat_job_col:
+            cvat_job_count = st.number_input(
+                "Số job mong muốn",
+                min_value=1,
+                max_value=max(1, int(cvat_frame_count)),
+                value=min(5, max(1, int(cvat_frame_count))),
+                key="cvat-job-count",
+            )
+        create_cvat = st.button(
+            "Tạo project + task + upload + chia job",
+            type="primary",
+            width="stretch",
+            disabled=not cvat_student_zip or not cvat_token,
+            key="create-cvat-workspace",
         )
-    guide_path = PROJECT_ROOT / "docs" / "USER_GUIDE.md"
-    if guide_path.exists():
-        download(str(guide_path), "Tải hướng dẫn Markdown", "text/markdown", "user-guide")
 
-with report_tab:
-    section_header("Project report", "Báo cáo dự án M43", "Tóm tắt đúng yêu cầu đầu ra, kiến trúc, kết quả đã kiểm chứng và phần việc của nhóm 5 thành viên.")
-    st.markdown(
-        '<p class="report-lead">Dự án xây dựng một pipeline học liệu cho bài gán nhãn cuboid 3D. '
-        'Pipeline nhận subset nuScenes-mini, chuyển LiDAR sang định dạng CVAT, ghép ngữ cảnh camera, '
-        'giữ riêng ground truth cho giảng viên và cung cấp bộ chấm định lượng.</p>',
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        """
-        <div class="report-grid">
-          <div class="report-card"><span>Đầu vào đề án</span><h3>nuScenes Mini · v1.0-mini</h3><p>Metadata, LIDAR_TOP, sáu camera, calibration và annotation gốc của subset mini.</p></div>
-          <div class="report-card"><span>Đầu ra bắt buộc</span><h3>Student, Teacher, Converter</h3><p>Student ZIP cho CVAT, Teacher GT, labels, assignments, validator, scorer và hướng dẫn.</p></div>
-          <div class="report-card"><span>Giá trị đo</span><h3>Import success và GT fidelity</h3><p>Kiểm tra asset/checksum và tính hợp lệ của ground truth sau biến đổi tọa độ.</p></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    left, right = st.columns([1, 1])
-    with left:
-        with st.container(border=True):
-            st.markdown("#### Kết quả đã kiểm chứng")
-            st.markdown(
-                """
-                <div class="verified-line"><span>Subset thử nghiệm</span><b>10 keyframe</b></div>
-                <div class="verified-line"><span>Point cloud</span><b>346.976 điểm</b></div>
-                <div class="verified-line"><span>Camera liên quan</span><b>60 ảnh · 6 kênh</b></div>
-                <div class="verified-line"><span>Ground truth</span><b>123 cuboid</b></div>
-                <div class="verified-line"><span>Import success</span><b>100%</b></div>
-                <div class="verified-line"><span>GT fidelity</span><b>100%</b></div>
-                <div class="verified-line"><span>Phân việc</span><b>5 job · 25/25/25/24/24 cuboid</b></div>
-                """,
-                unsafe_allow_html=True,
-            )
-    with right:
-        with st.container(border=True):
-            st.markdown("#### Phân công nhóm 5 thành viên")
-            st.markdown(
-                """
-                <div class="role-row"><strong>TV1 · Vũ Đức Toàn</strong><b>Lead và Annotation Operations</b><span>Scope, rubric, pilot, release và demo.</span></div>
-                <div class="role-row"><strong>TV2 · Nguyễn Đại</strong><b>Cloud DevOps và Web Delivery</b><span>CI/CD, môi trường, đóng gói và triển khai.</span></div>
-                <div class="role-row"><strong>TV3 · Nguyễn Thanh Sơn</strong><b>Computer Vision và Application</b><span>Web app, scorer, visual QA và trình bày.</span></div>
-                <div class="role-row"><strong>TV4 · Hoàng Quang Trường</strong><b>Data Platform, QA và Project Operations</b><span>Loader mini, validator và QA automation.</span></div>
-                <div class="role-row"><strong>TV5 · Đặng Hoàng Gia</strong><b>3D LiDAR và CVAT Technical Lead</b><span>Geometry, PCD, calibration và exporter.</span></div>
-                """,
-                unsafe_allow_html=True,
-            )
-    st.info("3D QA Studio bổ sung point-support và duyệt trực quan; quyết định phát hành Teacher Pack vẫn cần người phụ trách QA xác nhận.")
-    report_docx = DELIVERABLES / "M43_Project_Report.docx"
-    report_md = PROJECT_ROOT / "docs" / "PROJECT_REPORT.md"
-    dl1, dl2 = st.columns(2)
-    with dl1:
-        if report_docx.exists():
-            download(str(report_docx), "Tải báo cáo Word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "report-docx")
-    with dl2:
-        if report_md.exists():
-            download(str(report_md), "Tải nội dung báo cáo", "text/markdown", "report-md")
+    if create_cvat:
+        try:
+            with st.status("Đang đồng bộ CVAT…", expanded=True) as status:
+                st.write("Tạo project và 11 label cuboid")
+                st.write("Tạo task 3D và tính segment_size cho năm job")
+                st.write("Upload Student ZIP cùng point cloud và ảnh camera")
+                cvat_sync_result = create_cvat_workspace(
+                    cvat_host,
+                    cvat_token,
+                    cvat_student_zip,
+                    frame_count=int(cvat_frame_count),
+                    project_name=cvat_project_name,
+                    task_name=cvat_task_name,
+                    job_count=int(cvat_job_count),
+                    organization=cvat_organization or None,
+                )
+                st.session_state["cvat_sync_result"] = cvat_sync_result
+                status.update(label="CVAT workspace đã sẵn sàng", state="complete")
+        except Exception as error:
+            st.error(f"Không thể đồng bộ CVAT: {error}")
 
-with presentation_tab:
-    section_header("Presentation mode", "Kịch bản thuyết trình trước giáo viên", "Luồng 8 đến 10 phút, có bằng chứng chạy thật và kết luận gắn đúng yêu cầu đề án.")
-    st.markdown(
-        """
-        <div class="guide-grid">
-          <div class="guide-card"><div class="num">PHÚT 00–01 · BÀI TOÁN</div><h3>Yêu cầu của đề án</h3><p>Nêu bốn đầu ra: Student, Teacher, converter và instructions; hai KPI là Import success và GT fidelity.</p></div>
-          <div class="guide-card"><div class="num">PHÚT 01–03 · KIẾN TRÚC</div><h3>Luồng chuyển đổi</h3><p>Giải thích Global sang Ego sang LIDAR_TOP, PCD XYZI và sáu camera có calibration.</p></div>
-          <div class="guide-card"><div class="num">PHÚT 03–06 · DEMO</div><h3>Converter, 3D QA và CVAT</h3><p>Tạo pack 10 frame, kiểm tra cuboid trong 3D QA Studio rồi mở task 33 với LiDAR và related images.</p></div>
-          <div class="guide-card"><div class="num">PHÚT 06–08 · ĐO LƯỜNG</div><h3>Kết quả kiểm chứng</h3><p>Trình bày 123 cuboid, 60 ảnh camera, Import success 100% và GT fidelity 100%.</p></div>
-          <div class="guide-card"><div class="num">PHÚT 08–09 · NHÓM</div><h3>Phân công 5 thành viên</h3><p>Cho thấy mỗi người có deliverable riêng và có review chéo, thay vì chia đều nhưng không có owner.</p></div>
-          <div class="guide-card"><div class="num">PHÚT 09–10 · KẾT LUẬN</div><h3>Giá trị và giới hạn</h3><p>Nhấn mạnh pipeline tái lập, chống lộ GT và chấm định lượng; nêu rõ vẫn cần QA trực quan.</p></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    cvat_sync_result = st.session_state.get("cvat_sync_result")
+    if cvat_sync_result:
+        sync_a, sync_b, sync_c, sync_d = st.columns(4)
+        with sync_a:
+            metric_card("Project", f'#{cvat_sync_result["project_id"]}', "11 label cuboid", "violet")
+        with sync_b:
+            metric_card("Task", f'#{cvat_sync_result["task_id"]}', cvat_sync_result["task_name"], "cyan")
+        with sync_c:
+            metric_card("Job thực tế", str(cvat_sync_result["job_count"]), f'Segment {cvat_sync_result["segment_size"]} frame', "green")
+        with sync_d:
+            metric_card("Frame", str(cvat_sync_result["frame_count"]), "Đã upload lên CVAT", "amber")
+        st.link_button(
+            "Mở task trong CVAT",
+            cvat_sync_result["task_url"],
+            width="stretch",
+        )
+
+    section_header(
+        "Round-trip evaluation",
+        "Tải annotation về và chấm",
+        "Chuyển cuboid 3D của CVAT về schema M43, giữ track ID và chạy baseline scorer.",
     )
     with st.container(border=True):
-        st.markdown("#### Thông điệp kết luận")
-        st.markdown("Dự án dùng CVAT làm công cụ gán nhãn. Phần nhóm xây dựng là **pipeline chuyển đổi có thể tái lập**, **quản lý ground truth an toàn**, **chia tải cho nhóm** và **chấm bài định lượng**.")
-    talk_path = PROJECT_ROOT / "docs" / "PRESENTATION_SCRIPT.md"
-    if talk_path.exists():
-        download(str(talk_path), "Tải lời thuyết trình", "text/markdown", "presentation-script")
+        roundtrip_task_col, roundtrip_threshold_col = st.columns([1, 1])
+        with roundtrip_task_col:
+            roundtrip_task_id = st.number_input(
+                "CVAT Task ID",
+                min_value=1,
+                value=int(cvat_sync_result["task_id"]) if cvat_sync_result else 1,
+                key="roundtrip-task-id",
+            )
+        with roundtrip_threshold_col:
+            roundtrip_threshold = st.slider(
+                "Ngưỡng ghép tâm (m)",
+                0.25,
+                5.0,
+                2.0,
+                0.25,
+                key="roundtrip-threshold",
+            )
+        roundtrip_source_options = ["Demo tích hợp", "Upload Teaching Pack ZIP"]
+        if conversion_result:
+            roundtrip_source_options.append("Teaching Pack vừa tạo")
+        roundtrip_source = st.radio(
+            "Nguồn Teacher Ground Truth",
+            roundtrip_source_options,
+            index=len(roundtrip_source_options) - 1 if conversion_result else 0,
+            horizontal=True,
+            key="roundtrip-teacher-source",
+        )
+        roundtrip_teacher = None
+        if roundtrip_source == "Demo tích hợp":
+            roundtrip_teacher = DEMO_PACK / "teacher"
+            st.caption("Teacher GT demo được nạp tự động.")
+        elif roundtrip_source == "Upload Teaching Pack ZIP":
+            roundtrip_pack_upload = st.file_uploader(
+                "Teaching Pack dùng để chấm (.zip)",
+                type=["zip"],
+                key="roundtrip-pack-upload",
+            )
+            if roundtrip_pack_upload is not None:
+                try:
+                    roundtrip_teacher = materialize_uploaded_pack(
+                        roundtrip_pack_upload.getvalue()
+                    )
+                    st.success("Đã tự nhận diện Teacher Ground Truth")
+                except Exception as error:
+                    st.error(f"Không thể mở Teaching Pack: {error}")
+        else:
+            roundtrip_teacher = Path(conversion_result["pack_dir"]) / "teacher"
+            st.success("Đang dùng Teacher Pack của lần convert gần nhất")
+
+        assignments_upload = st.file_uploader(
+            "Assignments CSV (tùy chọn)",
+            type=["csv"],
+            key="roundtrip-assignments-upload",
+            help="Nếu bỏ trống, app ánh xạ frame theo thứ tự trong Teacher manifest.",
+        )
+        roundtrip_assignments = None
+        if assignments_upload is not None:
+            roundtrip_assignments = materialize_uploaded_file(
+                assignments_upload.getvalue(),
+                assignments_upload.name,
+                "cvat_assignment_uploads",
+            )
+        elif roundtrip_source == "Teaching Pack vừa tạo" and default_assignments:
+            roundtrip_assignments = Path(default_assignments)
+            st.caption("Đã dùng assignments.csv của lần convert gần nhất.")
+        run_roundtrip = st.button(
+            "Tải annotation và chấm tự động",
+            width="stretch",
+            disabled=not cvat_token or roundtrip_teacher is None,
+            key="run-cvat-roundtrip",
+        )
+
+    if run_roundtrip:
+        try:
+            teacher_path = Path(roundtrip_teacher)
+            if roundtrip_assignments and roundtrip_assignments.is_file():
+                frame_tokens = frame_tokens_from_assignments(roundtrip_assignments)
+            else:
+                frame_tokens = {
+                    index: sample["sample_token"]
+                    for index, sample in enumerate(teacher_samples(teacher_path))
+                }
+            roundtrip_dir = DEFAULT_RUNS / "cvat_roundtrip" / f"task-{int(roundtrip_task_id)}"
+            roundtrip_result = download_cvat_annotations_and_score(
+                cvat_host,
+                cvat_token,
+                int(roundtrip_task_id),
+                teacher_path,
+                frame_tokens,
+                roundtrip_dir,
+                center_threshold_m=roundtrip_threshold,
+                organization=cvat_organization or None,
+            )
+            st.session_state["cvat_roundtrip_result"] = roundtrip_result
+        except Exception as error:
+            st.error(f"Không thể tải/chấm annotation CVAT: {error}")
+
+    roundtrip_result = st.session_state.get("cvat_roundtrip_result")
+    if roundtrip_result:
+        roundtrip_score = roundtrip_result["score"]
+        result_a, result_b, result_c, result_d = st.columns(4)
+        with result_a:
+            metric_card("Matched", str(roundtrip_score["matched_cuboid_count"]), "Cuboid ghép đúng", "green")
+        with result_b:
+            metric_card("Thiếu", str(roundtrip_score["missing_cuboid_count"]), "Teacher chưa được ghép", "amber")
+        with result_c:
+            metric_card("Precision", f'{roundtrip_score["precision"]:.1%}', "CVAT → M43", "violet")
+        with result_d:
+            metric_card("Recall", f'{roundtrip_score["recall"]:.1%}', "Độ bao phủ GT", "cyan")
+        st.download_button(
+            "Tải báo cáo round-trip",
+            json.dumps(roundtrip_result, ensure_ascii=False, indent=2),
+            f"cvat-task-{roundtrip_result['task_id']}-score.json",
+            "application/json",
+            width="stretch",
+        )

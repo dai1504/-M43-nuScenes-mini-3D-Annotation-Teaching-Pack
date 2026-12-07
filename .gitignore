@@ -9,6 +9,7 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+~$*
 data/
 pack/
 !demo_data/pack/

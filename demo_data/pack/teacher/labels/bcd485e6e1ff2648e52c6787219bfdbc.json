@@ -29,13 +29,13 @@
       "visibility_token": "4"
     },
     {
-      "annotation_token": "f906313ddf79e62cc5049ce159d37c9c",
-      "instance_token": "e9aa7a1a2366cc7cc4bb0b67c5235d6c",
+      "annotation_token": "f1f1fea8a429f723a1d6a5b3bdc9a95b",
+      "instance_token": "7ca1d71c12b321ee287aefa70786c3d7",
       "category": "car",
       "teaching_class": "car",
       "center_xyz_m": [
-        -8.0,
-        -5.0,
+        8.7,
+        -4.8,
         -0.7
       ],
       "size_wlh_m": [
@@ -44,14 +44,14 @@
         1.6
       ],
       "rotation_wxyz": [
-        0.992197667229329,
+        0.9928086358538663,
         0.0,
         0.0,
-        0.12467473338522769
+        0.11971220728891936
       ],
-      "yaw_rad": 0.25,
+      "yaw_rad": 0.24,
       "num_lidar_pts": 205,
-      "visibility_token": "4"
+      "visibility_token": "2"
     },
     {
       "annotation_token": "a3949666ac9560d239cc1972783533c1",
@@ -104,13 +104,13 @@
       "visibility_token": "4"
     },
     {
-      "annotation_token": "2710927deffed0ef09d81a228a9d5899",
-      "instance_token": "2155369af45d39d180db238ba95c5c0d",
+      "annotation_token": "c6512f64e55f9ebc458826d7a05df4ad",
+      "instance_token": "1bc1de4488546fbef8819587e660172d",
       "category": "pedestrian",
       "teaching_class": "pedestrian",
       "center_xyz_m": [
-        6.0,
-        -1.0,
+        3.7,
+        5.7,
         -0.8
       ],
       "size_wlh_m": [
@@ -125,8 +125,8 @@
         0.0
       ],
       "yaw_rad": 0.0,
-      "num_lidar_pts": 95,
-      "visibility_token": "4"
+      "num_lidar_pts": 12,
+      "visibility_token": "1"
     }
   ]
 }

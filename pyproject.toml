@@ -14,7 +14,7 @@ dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8"]
-app = ["streamlit>=1.41,<2", "pydeck>=0.9"]
+app = ["streamlit>=1.41,<2", "altair>=5", "pandas>=2", "cvat-sdk>=2.35,<3"]
 
 [project.scripts]
 m43-pack = "m43_pack.cli:main"

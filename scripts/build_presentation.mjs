@@ -95,7 +95,7 @@ async function main() {
     textbox(s, "M43  |  ĐỀ ÁN NHÓM 5", 72, 72, 300, 36, { size: "13pt", bold: true, color: "#67E8F9" });
     textbox(s, "nuScenes sang\nCVAT 3D", 72, 180, 530, 205, { size: "44pt", bold: true, color: C.white, valign: "top" });
     paragraph(s, "Teaching pack gồm Student, Teacher, converter và bộ chấm cuboid.", 72, 422, 505, 112, "20pt", "#CBD5E1");
-    textbox(s, "30.11.2026  ·  CVAT local  ·  nuScenes Mini", 72, 632, 500, 28, { size: "12pt", color: "#94A3B8" });
+    textbox(s, "07.12.2026  ·  CVAT local  ·  nuScenes Mini", 72, 632, 500, 28, { size: "12pt", color: "#94A3B8" });
   }
 
   // 2 Problem
@@ -159,10 +159,10 @@ async function main() {
     textbox(s, "M43", 1142, 48, 74, 30, { size: "13pt", bold: true, color: C.cyan, align: "right" });
     addPhoto(s, "frontRight", { left: 760, top: 135, width: 520, height: 585 });
     const steps = [
-      ["01", "Chọn dữ liệu", "version, scene, frame, seed"],
+      ["01", "Upload dữ liệu", "TGZ / ZIP, version, scene, frame"],
       ["02", "Tạo Teaching Pack", "PCD, camera, teacher GT"],
-      ["03", "3D Quality Assurance", "wireframe, point support, release gate"],
-      ["04", "Tải và chấm", "hai KPI, ZIP và scoring report"],
+      ["03", "3D QA & Tracking", "point support, trajectory, ID switch"],
+      ["04", "CVAT Sync & Chấm", "task, 5 job, round-trip scoring"],
     ];
     steps.forEach((d, i) => {
       const y = 170 + i * 112;
@@ -171,7 +171,7 @@ async function main() {
       textbox(s, d[2], 140, y + 35, 470, 30, { size: "13pt", color: "#94A3B8" });
     });
     textbox(s, "6 khu vực", 72, 630, 120, 28, { size: "12pt", bold: true, color: "#A78BFA" });
-    textbox(s, "Converter  ·  3D QA  ·  Chấm bài  ·  Hướng dẫn  ·  Báo cáo  ·  Thuyết trình", 196, 624, 550, 34, { size: "11pt", color: "#CBD5E1" });
+    textbox(s, "Converter  ·  3D QA  ·  Tracking  ·  GT Compare  ·  Chấm bài  ·  CVAT Sync", 196, 624, 550, 34, { size: "11pt", color: "#CBD5E1" });
     footer(s, 5);
   }
 

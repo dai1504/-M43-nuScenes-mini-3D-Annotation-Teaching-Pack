@@ -1,42 +1,86 @@
-# Lời thuyết trình dự án M43
+# Kịch bản thuyết trình M43 — 10 phút
 
-## Slide 1 - Giới thiệu
+Deck chính: `deliverables/M43_Presentation.html`
 
-Nhóm em thực hiện đề tài chuyển dữ liệu nuScenes thành bộ học liệu gán nhãn cuboid 3D trên CVAT. Sản phẩm gồm dữ liệu Student, dữ liệu Teacher, converter, hướng dẫn sử dụng và bộ chấm.
+Điều khiển: `←/→` hoặc Space để chuyển slide, `F` toàn màn hình, `N` ghi chú, `O` tổng quan.
 
-## Slide 2 - Bài toán
+## Slide 1 — Một bộ dữ liệu, hai vai trò, một vòng kiểm định (40 giây)
 
-NuScenes lưu LiDAR, camera và annotation theo nhiều bảng metadata và nhiều hệ tọa độ. CVAT cần point cloud theo định dạng có thể import và ảnh camera phải được liên kết đúng frame. Nhóm cần giải quyết chuyển đổi dữ liệu, bảo toàn ground truth và không làm lộ đáp án cho sinh viên.
+Nhóm em thực hiện M43: chuyển nuScenes-mini thành bộ học liệu cuboid 3D trên CVAT.
+Điểm chính là tách rõ Student Pack và Teacher Pack, sau đó đưa kết quả qua QA và bộ
+chấm trước khi phát hành.
 
-## Slide 3 - Kiến trúc
+## Slide 2 — Bài toán không chỉ là đổi định dạng (45 giây)
 
-Pipeline đọc metadata, chọn subset theo seed, chuyển cuboid từ Global qua Ego sang LIDAR_TOP, đổi LiDAR thành PCD XYZI và đóng gói sáu camera có calibration. Sau đó pipeline tách Student Pack và Teacher Pack rồi chạy validator.
+NuScenes lưu LiDAR, camera, pose và annotation trong nhiều bảng và nhiều hệ tọa độ.
+Nếu chỉ copy file, cuboid sẽ lệch, camera không liên kết đúng và đáp án có thể bị lộ.
+Vì vậy nhóm phải xử lý đồng thời hình học, đóng gói và bảo vệ ground truth.
 
-## Slide 4 - Đầu ra
+## Slide 3 — Bốn đầu ra bắt buộc (35 giây)
 
-Student ZIP chứa point cloud và camera nhưng không có ground truth. Teacher Pack chứa nhãn chuẩn. Labels JSON tạo 11 lớp cuboid. Assignments CSV chia frame cho năm job. Conversion report lưu toàn bộ chỉ số của lần chạy.
+Đề án yêu cầu Student, Teacher, converter và instructions. Nhóm bổ sung labels,
+assignments và conversion report để toàn bộ quy trình có thể kiểm tra và tái lập.
 
-## Slide 5 - Web app
+## Slide 4 — Pipeline từ TGZ tới CVAT (55 giây)
 
-Web app sử dụng nuScenes-mini đúng phạm vi đề án. Sau khi tạo pack, 3D QA Studio hiển thị point cloud và wireframe cuboid, tính lại point support rồi đánh dấu hộp Đạt, Cần xem hoặc Lỗi trước khi phát hành.
+Web app nhận trực tiếp TGZ hoặc ZIP, tự tìm metadata, chọn frame, đổi LiDAR sang PCD
+XYZI và ghép sáu camera. Ground truth được chuyển Global → Ego → LIDAR_TOP rồi tách
+khỏi gói Student.
 
-## Slide 6 - CVAT
+## Slide 5 — Sáu công cụ trong web app (45 giây)
 
-Nhóm đã tạo task mẫu số 33. Gói thử nghiệm có 10 point cloud và 60 ảnh camera, tương đương sáu camera mỗi frame. Khi chọn bố cục 3D có Related images, người gán nhãn có thể dùng LiDAR để đặt hình học và camera để xác định lớp.
+Giao diện chỉ giữ sáu công cụ thao tác: Converter, 3D QA, Tracking, GT Compare, Chấm
+bài và CVAT Sync. Hướng dẫn, báo cáo và slide được chuyển sang hồ sơ bàn giao để web
+app tập trung vào dữ liệu.
 
-## Slide 7 - Kết quả
+## Slide 6 — QA 3D trước khi phát hành (55 giây)
 
-Lần chạy đã kiểm chứng tạo 123 cuboid từ 10 keyframe và 346.976 điểm LiDAR. Import success đạt 100% và GT fidelity đạt 100%. Năm job nhận lần lượt 25, 25, 25, 24 và 24 cuboid.
+Viewer 3D cho phép xoay, zoom, đổi góc nhìn và kiểm tra point support. Difficulty
+Radar và Smart Review Queue xếp cuboid P0–P3. Release Gate kết hợp kiểm tra tự động
+với xác nhận của reviewer; KPI 100% không thay thế duyệt trực quan.
 
-## Slide 8 - Bộ chấm
+## Slide 7 — Tracking và chọn frame thông minh (50 giây)
 
-Bộ chấm báo tổng GT, số sinh viên đã vẽ, số ghép đúng, số thiếu và số dư hoặc sai. Các cặp ghép đúng tiếp tục được đo sai số tâm, kích thước và yaw. Cách báo cáo này giúp giáo viên thấy ngay sinh viên thiếu bao nhiêu cuboid.
+Tracking Lab dùng instance_token để nối cùng một vật thể qua các frame, vẽ quỹ đạo và
+phát hiện ID switch trong bài nộp. Smart Curriculum chọn frame Dễ, Trung bình hoặc
+Khó dựa trên số vật thể, số lớp, che khuất và mật độ LiDAR.
 
-## Slide 9 - Nhóm 5 thành viên
+## Slide 8 — CVAT API khép kín vòng đời (45 giây)
 
-Nhóm phân công theo năng lực. Vũ Đức Toàn phụ trách Lead và vận hành annotation. Nguyễn Đại phụ trách Cloud DevOps và triển khai web. Nguyễn Thanh Sơn phụ trách Computer Vision, ứng dụng, scorer và phần trình bày. Hoàng Quang Trường phụ trách nền tảng dữ liệu, QA và điều phối tiến độ. Đặng Hoàng Gia phụ trách lõi 3D LiDAR, geometry và CVAT. Mỗi deliverable có một người review chéo phù hợp chuyên môn.
+Một nút tạo project, task 3D, 11 label và gần năm job, rồi upload Student ZIP. Khi
+annotation hoàn tất, app tải cuboid về, ánh xạ sample token và chấm tự động. Access
+token chỉ tồn tại trong lần gọi hiện tại.
 
-## Slide 10 - Kết luận
+## Slide 9 — Kết quả có thể kiểm chứng (50 giây)
 
-Dự án dùng CVAT làm công cụ gán nhãn và bổ sung phần còn thiếu của đề án: pipeline chuyển đổi tái lập, tách ground truth an toàn, chia tải theo dữ liệu và chấm bài định lượng. Giới hạn hiện tại là GT fidelity mới chứng minh tính hợp lệ cấu trúc và hình học, vì vậy nhóm vẫn duyệt trực quan trước khi phát hành.
+Run chính có 10 keyframe, 60 ảnh camera, 346.976 điểm LiDAR và 123 cuboid. Import
+success và GT fidelity đều 100%; 12 trên 12 unit test đạt. Năm job có 25, 25, 25, 24
+và 24 cuboid, cho thấy tải gần cân bằng.
+
+## Slide 10 — Bộ chấm trả lời “thiếu bao nhiêu?” (45 giây)
+
+Bộ chấm bắt đầu bằng tổng GT, số đã vẽ, ghép đúng, thiếu và dư hoặc sai. Sau đó mới
+đưa precision, recall, sai số tâm, kích thước và yaw. Cách trình bày này giúp giáo viên
+giải thích kết quả trực tiếp thay vì chỉ đưa một điểm tổng hợp.
+
+## Slide 11 — Nhóm năm thành viên (40 giây)
+
+Vũ Đức Toàn lead và vận hành annotation; Nguyễn Đại phụ trách DevOps và web delivery;
+Nguyễn Thanh Sơn phụ trách computer vision, ứng dụng và trình bày; Hoàng Quang Trường
+phụ trách data platform và QA; Đặng Hoàng Gia phụ trách 3D LiDAR và CVAT. Mỗi phần có
+reviewer chéo.
+
+## Slide 12 — Kết luận và demo (40 giây)
+
+Dự án đã tạo vòng đời khép kín từ archive nuScenes đến CVAT và báo cáo chấm. Khi demo,
+nhóm thực hiện bốn thao tác: upload archive, mở một frame QA 3D, xem tracking, rồi mở
+báo cáo chấm. Giới hạn hiện tại là chưa nội suy sweep và chưa pilot trên lớp học thật.
+
+## Checklist trước khi trình bày
+
+- Mở sẵn slide HTML ở chế độ fullscreen và web app ở tab Converter.
+- Chuẩn bị Teaching Pack demo, submission demo và CVAT task mẫu.
+- Không upload Trainval trong lúc thuyết trình.
+- Nếu mạng yếu, slide HTML vẫn chạy vì không phụ thuộc CDN.
+- Phân công một người nói, một người điều khiển demo và một người dự phòng xử lý CVAT.
 

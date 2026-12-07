@@ -11,6 +11,7 @@ from m43_pack.qa import (
     cuboid_corners,
     inspect_teacher_frame,
     inspect_teacher_pack,
+    score_box_difficulty,
 )
 from m43_pack.scorer import compare_frame_boxes
 
@@ -61,6 +62,24 @@ class QualityAssuranceTest(unittest.TestCase):
             self.assertEqual(pack_result["frame_count"], 1)
             self.assertEqual(pack_result["box_count"], 1)
             self.assertTrue(pack_result["release_ready"])
+            self.assertEqual(len(pack_result["box_insights"]), 1)
+            self.assertIn("average_difficulty", pack_result)
+
+    def test_difficulty_score_is_explainable_and_prioritized(self):
+        difficult = {
+            "center_xyz_m": [40.0, 0.0, 0.0],
+            "size_wlh_m": [0.5, 0.5, 0.9],
+            "computed_points": 4,
+            "source_points": 20,
+            "status": "Đạt",
+        }
+        result = score_box_difficulty(difficult)
+        self.assertGreaterEqual(result["difficulty_score"], 50)
+        self.assertEqual(result["review_priority"], "P2")
+        self.assertIn("LiDAR", result["difficulty_reason"])
+
+        failed = dict(difficult, status="Lỗi")
+        self.assertEqual(score_box_difficulty(failed)["review_priority"], "P0")
 
     def test_frame_comparison_groups_matched_missing_and_extra(self):
         matched_prediction = json.loads(json.dumps(self.box))

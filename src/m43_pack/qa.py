@@ -73,6 +73,102 @@ def count_points_in_cuboid(points: np.ndarray, box: Dict[str, Any]) -> int:
     return int(np.count_nonzero(inside))
 
 
+def score_box_difficulty(box_result: Dict[str, Any]) -> Dict[str, Any]:
+    """Estimate annotation difficulty and assign a deterministic review priority.
+
+    The score is intentionally explainable: distance, sparse point support, tiny
+    geometry, metadata drift and QA failures each contribute a visible amount.
+    """
+    score = 0
+    signals: List[str] = []
+    center = box_result.get("center_xyz_m", [])
+    size = box_result.get("size_wlh_m", [])
+    try:
+        distance = math.hypot(float(center[0]), float(center[1])) if len(center) >= 2 else 0.0
+    except (TypeError, ValueError):
+        distance = 0.0
+    try:
+        volume = math.prod(float(value) for value in size) if len(size) == 3 else 0.0
+    except (TypeError, ValueError):
+        volume = 0.0
+    computed_points = int(box_result.get("computed_points", 0) or 0)
+    source_points = int(box_result.get("source_points", 0) or 0)
+    status = box_result.get("status", "Đạt")
+
+    if status == "Lỗi":
+        score += 70
+        signals.append("hình học không hợp lệ")
+    elif status == "Cần xem":
+        score += 45
+        signals.append("QA tự động yêu cầu kiểm tra")
+
+    if computed_points == 0:
+        score += 35
+        signals.append("không có điểm LiDAR trong cuboid")
+    elif computed_points < 10:
+        score += 25
+        signals.append("LiDAR point support rất thưa")
+    elif computed_points < 30:
+        score += 12
+        signals.append("LiDAR point support thưa")
+
+    if distance > 30:
+        score += 25
+        signals.append("vật thể ở xa hơn 30 m")
+    elif distance > 15:
+        score += 12
+        signals.append("vật thể ở xa hơn 15 m")
+
+    if 0 < volume < 0.5:
+        score += 15
+        signals.append("thể tích cuboid rất nhỏ")
+    elif 0 < volume < 1.0:
+        score += 8
+        signals.append("cuboid kích thước nhỏ")
+
+    if source_points > 0:
+        drift_ratio = abs(computed_points - source_points) / source_points
+        if drift_ratio > 0.65:
+            score += 20
+            signals.append("point support lệch metadata trên 65%")
+        elif drift_ratio > 0.25:
+            score += 8
+            signals.append("point support lệch metadata trên 25%")
+
+    score = min(score, 100)
+    if score >= 75:
+        level = "Rất cao"
+    elif score >= 50:
+        level = "Cao"
+    elif score >= 25:
+        level = "Trung bình"
+    else:
+        level = "Thấp"
+
+    if status == "Lỗi":
+        priority = "P0"
+        action = "Sửa geometry trước khi phát hành"
+    elif status == "Cần xem":
+        priority = "P1"
+        action = "Reviewer kiểm tra trực quan ngay"
+    elif score >= 25:
+        priority = "P2"
+        action = "Đối chiếu point cloud và camera"
+    else:
+        priority = "P3"
+        action = "Có thể duyệt theo sampling"
+
+    return {
+        "difficulty_score": score,
+        "difficulty_level": level,
+        "review_priority": priority,
+        "distance_m": distance,
+        "volume_m3": volume,
+        "difficulty_reason": "; ".join(signals) if signals else "Tín hiệu ổn định",
+        "recommended_action": action,
+    }
+
+
 def inspect_box(points: np.ndarray, box: Dict[str, Any]) -> Dict[str, Any]:
     """Return geometry and point-support QA signals for one box."""
     reasons: List[str] = []
@@ -100,7 +196,7 @@ def inspect_box(points: np.ndarray, box: Dict[str, Any]) -> Dict[str, Any]:
     if geometry_ok and source_points > 0 and difference > max(5, round(source_points * 0.65)):
         reasons.append("Số điểm lệch metadata")
     status = "Đạt" if not reasons else ("Lỗi" if not geometry_ok else "Cần xem")
-    return {
+    result = {
         "annotation_token": box.get("annotation_token", ""),
         "teaching_class": box.get("teaching_class", box.get("category", "unknown")),
         "center_xyz_m": center,
@@ -112,6 +208,8 @@ def inspect_box(points: np.ndarray, box: Dict[str, Any]) -> Dict[str, Any]:
         "status": status,
         "reason": "; ".join(reasons) if reasons else "Geometry và point support hợp lệ",
     }
+    result.update(score_box_difficulty(result))
+    return result
 
 
 def inspect_teacher_frame(teacher_dir: Path, sample_token: str) -> Dict[str, Any]:
@@ -157,8 +255,10 @@ def inspect_teacher_pack(teacher_dir: Path) -> Dict[str, Any]:
     """Inspect every frame and return a pack-level QA release summary."""
     teacher_dir = Path(teacher_dir).resolve()
     frames = []
-    for sample in teacher_samples(teacher_dir):
+    box_insights = []
+    for frame_index, sample in enumerate(teacher_samples(teacher_dir), start=1):
         result = inspect_teacher_frame(teacher_dir, sample["sample_token"])
+        frame_scores = [row["difficulty_score"] for row in result["box_results"]]
         frames.append(
             {
                 "sample_token": sample["sample_token"],
@@ -169,12 +269,40 @@ def inspect_teacher_pack(teacher_dir: Path) -> Dict[str, Any]:
                 "failed_count": result["failed_count"],
                 "health_score": result["health_score"],
                 "camera_count": result["camera_count"],
+                "average_difficulty": sum(frame_scores) / len(frame_scores) if frame_scores else 0.0,
+                "max_difficulty": max(frame_scores, default=0),
             }
         )
+        for box_index, row in enumerate(result["box_results"], start=1):
+            box_insights.append(
+                {
+                    "frame": frame_index,
+                    "sample_token": sample["sample_token"],
+                    "box": box_index,
+                    "annotation_token": row["annotation_token"],
+                    "teaching_class": row["teaching_class"],
+                    "status": row["status"],
+                    "priority": row["review_priority"],
+                    "difficulty_score": row["difficulty_score"],
+                    "difficulty_level": row["difficulty_level"],
+                    "distance_m": row["distance_m"],
+                    "computed_points": row["computed_points"],
+                    "reason": row["difficulty_reason"],
+                    "recommended_action": row["recommended_action"],
+                }
+            )
     box_count = sum(frame["box_count"] for frame in frames)
     passed_count = sum(frame["passed_count"] for frame in frames)
     review_count = sum(frame["review_count"] for frame in frames)
     failed_count = sum(frame["failed_count"] for frame in frames)
+    review_queue = sorted(
+        (row for row in box_insights if row["priority"] != "P3"),
+        key=lambda row: (int(row["priority"][1:]), -row["difficulty_score"], row["frame"]),
+    )
+    average_difficulty = (
+        sum(row["difficulty_score"] for row in box_insights) / len(box_insights)
+        if box_insights else 0.0
+    )
     return {
         "frame_count": len(frames),
         "point_count": sum(frame["point_count"] for frame in frames),
@@ -185,4 +313,7 @@ def inspect_teacher_pack(teacher_dir: Path) -> Dict[str, Any]:
         "health_score": passed_count / box_count if box_count else 1.0,
         "release_ready": review_count == 0 and failed_count == 0,
         "frames": frames,
+        "average_difficulty": average_difficulty,
+        "review_queue": review_queue,
+        "box_insights": box_insights,
     }

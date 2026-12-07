@@ -64,18 +64,27 @@ python3 -m pip install -e '.[app]'
 python3 -m streamlit run streamlit_app.py
 ```
 
-Sau đó mở `http://localhost:8501`. Web app có sáu khu vực: **Converter**, **3D QA
-Studio**, **Chấm bài**, **Hướng dẫn**, **Báo cáo dự án** và **Thuyết trình**. 3D QA
+Sau đó mở `http://localhost:8501`. Web app có sáu công cụ: **Converter**, **3D QA
+Studio**, **Tracking Lab**, **GT Compare**, **Chấm bài** và **CVAT Sync**. Converter
+nhận trực tiếp file nuScenes `.tgz`, `.tar.gz`, `.tar` hoặc `.zip`, tự giải nén và
+tìm metadata `v1.0-*`; các công cụ còn lại nhận Teaching Pack/Student ZIP bằng upload
+thay vì yêu cầu nhập đường dẫn thư mục. 3D QA
 Studio hiển thị point cloud cùng wireframe, tính lại số điểm trong cuboid và đánh dấu
 Đạt, Cần xem hoặc Lỗi trước khi phát hành Teacher Pack. Tab Chấm bài nhận ZIP chứa
 các file `<sample_token>.json` và trả về tổng GT, số đã vẽ, ghép đúng, còn thiếu, dư
 hoặc sai, precision, recall và các sai số hình học.
 
-Bản hướng dẫn đầy đủ nằm trong [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md). Nội dung
+Bốn nội dung quản trị nhóm, hướng dẫn, báo cáo và thuyết trình không đặt trong giao
+diện công cụ. Bản hướng dẫn đầy đủ nằm trong [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md). Nội dung
 báo cáo nằm trong [`docs/PROJECT_REPORT.md`](docs/PROJECT_REPORT.md), bản Word ở
-`deliverables/M43_Project_Report.docx`. Slide thuyết trình 10 phút nằm ở
-`deliverables/M43_Presentation.pptx`; lời nói theo từng slide nằm trong
+`deliverables/M43_Project_Report.docx`. Bản thuyết trình chính là slide HTML động
+[`deliverables/M43_Presentation.html`](deliverables/M43_Presentation.html), chạy độc
+lập không cần CDN; bản PowerPoint được giữ làm phương án dự phòng tại
+`deliverables/M43_Presentation.pptx`. Lời nói theo từng slide nằm trong
 [`docs/PRESENTATION_SCRIPT.md`](docs/PRESENTATION_SCRIPT.md).
+
+Trong slide HTML: dùng `←/→` hoặc Space để chuyển slide, `F` để toàn màn hình, `N`
+để bật ghi chú người nói và `O` để xem tổng quan 12 slide.
 
 Đổi `asset_mode` thành `copy` nếu cần đóng gói độc lập; `symlink` tiết kiệm dung lượng
 trong lúc phát triển. Có thể điền `scene_names`, hoặc để rỗng và lấy mẫu xác định bằng
@@ -169,10 +178,15 @@ Tính năng demo nổi bật:
 
 - Upload Teaching Pack ZIP và kiểm tra cấu trúc an toàn trước khi giải nén.
 - 3D QA Studio có point-support, bộ lọc cuboid và sáu camera đồng bộ.
+- Viewer 3D duy nhất là **CVAT Style 3D**, có preset Perspective/Top/Front/Left, tô màu theo độ cao/cường độ, chỉnh cỡ điểm, nhãn cuboid và tooltip QA; 2D footprint được giữ riêng để kiểm tra kỹ thuật.
 - QA Release Gate yêu cầu health score đạt chuẩn và xác nhận thủ công trước khi phát hành.
 - Pack-wide Release Gate quét toàn bộ frame và phát hành chứng nhận tổng hợp.
+- Difficulty Radar chấm độ khó cuboid theo khoảng cách, point support, kích thước và metadata drift.
+- Smart Review Queue xếp P0–P3, giải thích lý do và đề xuất hành động cho reviewer.
+- Tracking Lab nối cùng đối tượng bằng `instance_token`, vẽ quỹ đạo và phát hiện ID switch trong submission.
+- Smart Frame Curriculum tạo bộ bài Dễ/Trung bình/Khó từ độ đa dạng lớp, che khuất và mật độ LiDAR.
+- CVAT API Sync tạo project, 11 label cuboid, task, năm job và round-trip annotation về bộ chấm.
 - Student–Teacher 3D Comparison chồng hai lớp cuboid, đánh dấu ghép đúng, thiếu và dư/sai.
-- Team Command Center theo dõi tải 5 job, owner và reviewer chéo.
 - Tải Teaching Pack demo cùng submission template để thử ngay trên cloud.
 
 ## Nguồn chính thức

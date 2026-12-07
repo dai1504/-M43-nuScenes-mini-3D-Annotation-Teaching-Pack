@@ -5,7 +5,7 @@
   "boxes": [
     {
       "annotation_token": "afbbdeb3a31aa4799afd8432d5fdbeb5",
-      "instance_token": "f5c76d4f6d87ba5cc30a13f73051c93d",
+      "instance_token": "7ca1d71c12b321ee287aefa70786c3d7",
       "category": "car",
       "teaching_class": "car",
       "center_xyz_m": [
@@ -55,7 +55,7 @@
     },
     {
       "annotation_token": "3a0f17954786d10ba1e5bf682288c5e1",
-      "instance_token": "cca009e4c2e2b5ddc766f682b84ce779",
+      "instance_token": "1bc1de4488546fbef8819587e660172d",
       "category": "pedestrian",
       "teaching_class": "pedestrian",
       "center_xyz_m": [

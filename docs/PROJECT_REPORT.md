@@ -1,129 +1,230 @@
-# Báo cáo dự án M43 nuScenes sang CVAT 3D
+# Báo cáo dự án M43 — nuScenes-mini → 3D Annotation Teaching Pack
 
-## Tóm tắt
+## Thông tin đề tài
 
-Dự án M43 xây dựng một hệ thống chuẩn bị học liệu gán nhãn cuboid 3D từ nuScenes. Hệ thống chuyển point cloud LiDAR sang PCD XYZI, ghép tối đa sáu ảnh camera có calibration, tạo riêng Student Pack và Teacher Pack, chia dữ liệu thành năm job và chấm bài bằng ground truth. Kết quả thử nghiệm gần nhất trên 10 keyframe tạo 123 cuboid chuẩn, 60 ảnh camera, Import success 100% và GT fidelity 100%.
+| Trường | Nội dung |
+|---|---|
+| Mã đề tài | M43 |
+| Chủ đề | Tracking và 3D Annotation |
+| Dữ liệu | nuScenes-mini, metadata `v1.0-mini` |
+| Công cụ đích | CVAT 3D |
+| Nhóm thực hiện | 5 thành viên |
+| Ngày hoàn thiện | 07/12/2026 |
 
-## 1. Bài toán và yêu cầu
+## Tóm tắt điều hành
 
-Đề án yêu cầu bốn nhóm đầu ra:
+Dự án xây dựng một quy trình tái lập để biến dữ liệu nuScenes-mini thành học liệu gán
+nhãn cuboid 3D trên CVAT. Hệ thống nhận archive nuScenes `.tgz`, `.tar.gz`, `.tar`
+hoặc `.zip`; tự nhận diện dataroot; chuyển LiDAR sang PCD XYZI; ghép sáu camera cùng
+calibration; tách Student Pack và Teacher Pack; chia năm job; kiểm định ground truth;
+và chấm bài định lượng.
 
-1. Folder dành cho sinh viên.
-2. Folder dành cho giảng viên.
-3. Converter từ nuScenes sang định dạng phù hợp công cụ gán nhãn.
-4. Hướng dẫn sử dụng và triển khai bài thực hành.
+Run kiểm chứng gồm 10 keyframe, 346.976 điểm LiDAR, 60 ảnh camera và 123 cuboid
+ground truth. Import success và GT fidelity đều đạt 100%. Ngoài yêu cầu gốc, sản phẩm
+có 3D Quality Assurance Studio, Tracking Lab dùng `instance_token`, Smart Frame
+Curriculum, Student–Teacher GT Compare và đồng bộ CVAT bằng API.
 
-Hai chỉ số bắt buộc là Import success và GT fidelity. Nhóm bổ sung scorer để báo tổng cuboid, số đã nộp, số ghép đúng, số thiếu, số dư hoặc sai, precision, recall và sai số hình học.
+## 1. Bài toán và yêu cầu đầu ra
 
-## 2. Phạm vi
+NuScenes phân tán dữ liệu giữa nhiều bảng metadata và nhiều hệ tọa độ. CVAT cần point
+cloud, related images và cấu hình nhãn được đóng gói đúng. Đề án vì vậy phải giải
+quyết đồng thời ba vấn đề: chuyển đổi đúng hình học, không làm lộ đáp án cho sinh
+viên và cung cấp bằng chứng định lượng để giảng viên kiểm tra kết quả.
 
-Phạm vi chấm của đề án sử dụng metadata `v1.0-mini`, keyframe `LIDAR_TOP`, sáu camera và ground truth tương ứng. Mọi số liệu trong báo cáo đều lấy từ subset nuScenes-mini đã kiểm chứng.
+Đầu ra bắt buộc:
 
-MVP tập trung vào keyframe `LIDAR_TOP` và cuboid 3D. Tracking được giữ qua `instance_token`, nhưng chưa triển khai nội suy sweep hoặc huấn luyện mô hình.
+1. Folder hoặc gói Student để import vào CVAT, không chứa ground truth.
+2. Folder hoặc gói Teacher chứa ground truth tương ứng.
+3. Converter nuScenes sang định dạng sử dụng được trong CVAT 3D.
+4. Instructions để thiết lập, giao bài, gán nhãn, nộp bài và chấm bài.
 
-## 3. Kiến trúc hệ thống
+Hai chỉ số bắt buộc là **Import success** và **GT fidelity**. Nhóm bổ sung tổng số
+cuboid, số ghép đúng, số thiếu, số dư hoặc sai, precision, recall và sai số hình học.
+
+## 2. Mục tiêu, phạm vi và giới hạn
+
+### 2.1 Mục tiêu
+
+- Tạo pipeline có seed và báo cáo run để kết quả có thể tái lập.
+- Giữ đúng hình học khi chuyển cuboid từ Global sang `LIDAR_TOP`.
+- Tách Student và Teacher thành hai artifact độc lập.
+- Hiển thị point cloud cùng sáu camera trong CVAT.
+- Chia tải gần cân bằng cho nhóm năm thành viên.
+- Cung cấp QA trực quan và bộ chấm có giải thích.
+
+### 2.2 Phạm vi chấm
+
+Phạm vi chính dùng nuScenes-mini, keyframe `LIDAR_TOP`, sáu camera và ground truth
+tương ứng. Trainval không được dùng trong số liệu kết quả của báo cáo. Tracking nối
+các observation đã có bằng `instance_token`; dự án không nội suy sweep, không fusion
+radar và không huấn luyện mô hình nhận diện.
+
+## 3. Phương pháp và kiến trúc
 
 ```text
-nuScenes metadata + LiDAR + 6 camera
-                    |
-                    v
-          Loader và reverse index
-                    |
-                    v
-      Global -> Ego -> LIDAR_TOP
-                    |
-          +---------+----------+
-          |                    |
-          v                    v
-  Student CVAT ZIP      Teacher Ground Truth
-          |                    |
-          +---------+----------+
-                    v
-          Validator và Scorer
+nuScenes TGZ/ZIP
+      │
+      ▼
+Archive loader → tự tìm v1.0-*/scene.json → chọn scene/frame
+      │
+      ├── LiDAR .bin → PCD XYZI ───────────┐
+      ├── 6 camera + calibration ──────────┤→ Student CVAT ZIP
+      └── GT Global → Ego → LIDAR_TOP ─────┘
+                         │
+                         └───────────────→ Teacher Pack
+                                               │
+                         Validator → 3D QA → Scorer → CVAT API round-trip
 ```
 
 Tâm cuboid được biến đổi theo hai bước:
 
 ```text
-p_ego   = R_ego^-1   (p_global - t_ego)
-p_lidar = R_lidar^-1 (p_ego - t_lidar)
+p_ego   = R_ego⁻¹   (p_global − t_ego)
+p_lidar = R_lidar⁻¹ (p_ego − t_lidar)
 ```
 
-Hướng hộp dùng tích quaternion tương ứng. Kích thước giữ thứ tự nuScenes `[width, length, height]`, đơn vị mét và góc yaw dùng radian.
+Hướng hộp dùng tích quaternion tương ứng. Kích thước giữ thứ tự nuScenes
+`[width, length, height]`, đơn vị mét; yaw dùng radian. Viewer trình bày hệ trục
+`+X Right`, `+Y Front`, `+Z Up` nhưng không thay đổi dữ liệu gốc.
 
 ## 4. Các thành phần đã triển khai
 
-### Converter
+### 4.1 Converter và đóng gói
 
-- Đọc bảng metadata và tạo reverse index.
-- Chọn subset theo scene, số frame, seed và chế độ ngẫu nhiên hoặc liên tiếp.
-- Chuyển LiDAR năm trường của nuScenes thành PCD binary XYZI cho CVAT.
-- Tạo related images cho sáu camera và file calibration.
-- Biến đổi ground truth sang hệ `LIDAR_TOP`.
+- Upload trực tiếp `.tgz`, `.tar.gz`, `.tar` hoặc `.zip`; kiểm tra path traversal,
+  số lượng file và dung lượng giải nén trước khi ghi.
+- Tự tìm metadata `v1.0-*`, thống kê scene, keyframe và annotation.
+- Chọn frame ngẫu nhiên, liên tiếp hoặc theo Smart Curriculum Dễ/Trung bình/Khó.
+- Xuất PCD binary XYZI, sáu camera, intrinsic, extrinsic và checksum.
+- Tạo Student ZIP, Teacher Pack, labels JSON, assignments CSV và conversion report.
 
-### Student và Teacher Pack
+### 4.2 Web app sáu công cụ
 
-Student ZIP chứa PCD, camera và metadata cần để import, không chứa ground truth. Teacher Pack chứa nhãn chuẩn để giảng viên hướng dẫn và chấm.
+1. **Converter** — tạo teaching pack từ archive nuScenes.
+2. **3D QA Studio** — point support, Difficulty Radar, Smart Review Queue và Release Gate.
+3. **Tracking Lab** — nối `instance_token`, vẽ quỹ đạo và phát hiện ID switch.
+4. **GT Compare** — chồng Student và Teacher cuboid để tìm đúng, thiếu và dư.
+5. **Chấm bài** — báo số lượng và sai số hình học theo từng frame.
+6. **CVAT Sync** — tạo project/task, 11 label, chia job và lấy annotation về bằng API.
 
-### Web app
+Team Dashboard, hướng dẫn, báo cáo và thuyết trình được tách khỏi web app; chúng nằm
+trong hồ sơ bàn giao để giao diện chỉ tập trung vào thao tác dữ liệu.
 
-Web app có sáu khu vực: Converter, 3D QA Studio, Chấm bài, Hướng dẫn, Báo cáo dự án và Thuyết trình. 3D QA Studio hiển thị point cloud cùng wireframe cuboid, tính lại số điểm trong hộp và đánh dấu trạng thái Đạt, Cần xem hoặc Lỗi. Tab Chấm bài giải thích rõ tổng GT, số đã vẽ, số ghép đúng, thiếu và dư hoặc sai.
+### 4.3 3D Quality Assurance
 
-### CVAT
+Viewer Canvas 3D mô phỏng workspace CVAT mà không phụ thuộc WebGL. Reviewer có thể
+xoay, zoom, đổi preset góc nhìn, đổi màu point cloud và xem tooltip từng cuboid.
+Release Gate chỉ cho phát hành khi pack qua kiểm tra tự động và người phụ trách xác
+nhận thủ công.
 
-Task mẫu số 33 đã import thành công PCD và related images. Mỗi trong 10 frame có sáu camera, tổng 60 ảnh. Người dùng cần chọn bố cục 3D có Related images để xem camera bên cạnh point cloud.
+### 4.4 Tracking và chọn frame thông minh
 
-## 5. Kết quả kiểm chứng
+Tracking Lab nhóm các observation theo `instance_token`, tính quãng đường và vận tốc
+trung bình, sau đó ghép submission với GT để phát hiện thay đổi `track_id`. Smart
+Frame Curriculum chấm điểm theo số vật thể, số lớp, che khuất, khoảng cách và point
+support để tạo bài Dễ, Trung bình hoặc Khó.
 
-| Chỉ số | Kết quả |
-|---|---:|
-| Keyframe | 10 |
-| Điểm LiDAR | 346.976 |
-| Ảnh camera | 60 |
-| Kênh camera | 6 |
-| Cuboid ground truth | 123 |
-| Nhãn cuboid | 11 |
-| Số job | 5 |
-| Phân bố cuboid theo job | 25, 25, 25, 24, 24 |
-| Import success | 100% |
-| GT fidelity | 100% |
+### 4.5 CVAT API và scorer
 
-Import success 100% cho biết toàn bộ asset được tham chiếu tồn tại và khớp checksum trong pack. GT fidelity 100% cho biết toàn bộ cuboid vượt qua kiểm tra schema, số hữu hạn, kích thước dương và quaternion hợp lệ. Hai chỉ số này chưa thay thế việc duyệt trực quan trong CVAT.
+CVAT Sync dùng SDK chính thức để tạo project, task 3D, 11 label, `segment_size` gần
+năm job và upload Student ZIP. Sau annotation, hệ thống lấy cuboid CVAT về, ánh xạ
+frame với `sample_token`, chuyển sang schema M43 và chạy scorer. Token không được ghi
+vào file hoặc session state.
 
-## 6. Phân công nhóm 5 thành viên
+## 5. Cấu trúc đầu ra
 
-| Thành viên | Vai trò theo năng lực | Deliverable chính | Review chéo |
-|---|---|---|---|
-| TV1 — Vũ Đức Toàn 04068 | Lead và Annotation Operations | Scope, rubric, pilot, release, demo | TV4 |
-| TV2 — Nguyễn Đại 03072 | Cloud DevOps và Web Delivery | CI/CD, môi trường, đóng gói, triển khai web | TV3 |
-| TV3 — Nguyễn Thanh Sơn 03318 | Computer Vision và Application | Web app, visual QA, scorer, dashboard, trình bày | TV5 |
-| TV4 — Hoàng Quang Trường 03347 | Data Platform, QA và Project Operations | Loader mini, validator, QA automation | TV2 |
-| TV5 — Đặng Hoàng Gia 03065 | 3D LiDAR và CVAT Technical Lead | Geometry, PCD, calibration, CVAT exporter, fidelity test | TV1 |
+```text
+run/
+├── pack/
+│   ├── metadata.json
+│   ├── student/
+│   │   ├── manifest.json
+│   │   ├── lidar/*.bin
+│   │   └── cameras/<CAM_CHANNEL>/*.jpg
+│   └── teacher/
+│       ├── manifest.json
+│       └── labels/<sample_token>.json
+├── m43-student-cvat.zip
+├── m43-student-cvat-labels.json
+├── m43-student-cvat-assignments.csv
+└── conversion-report.json
+```
 
-Vai trò được chọn theo năng lực trong hồ sơ đội ngũ. Mỗi hạng mục có một owner và một reviewer; converter không được phát hành nếu test hình học hoặc end-to-end chưa đạt.
+## 6. Kết quả kiểm chứng
 
-## 7. Kế hoạch triển khai
+| Chỉ số | Kết quả | Ý nghĩa |
+|---|---:|---|
+| Keyframe | 10 | Point cloud trong subset |
+| Điểm LiDAR | 346.976 | Tổng điểm sau chuyển đổi |
+| Ảnh camera | 60 | 6 camera mỗi frame |
+| Cuboid ground truth | 123 | Nhãn chuẩn Teacher Pack |
+| Lớp cuboid | 11 | Label dùng trong CVAT |
+| Số job | 5 | Phân công nhóm |
+| Cuboid theo job | 25, 25, 25, 24, 24 | Khối lượng gần cân bằng |
+| Import success | 100% | Asset tồn tại và khớp checksum |
+| GT fidelity | 100% | Cuboid qua schema và kiểm tra hình học |
+| Unit test | 12/12 | Geometry, pack, QA, tracking, curriculum |
 
-| Giai đoạn | Công việc | Tiêu chí hoàn tất |
+Import success chứng minh pack đầy đủ ở mức asset. GT fidelity chứng minh cuboid hợp
+lệ về schema, số hữu hạn, kích thước và quaternion. Hai chỉ số không tự chứng minh
+nhãn đúng ngữ nghĩa hoặc ôm sát cụm điểm; vì vậy QA trực quan vẫn là cổng phát hành.
+
+## 7. Phân công nhóm
+
+| Thành viên | Mã số | Vai trò theo năng lực | Deliverable chính | Review chéo |
+|---|---:|---|---|---|
+| Vũ Đức Toàn | 04068 | Lead, Annotation Operations | Scope, rubric, pilot, release, demo | Hoàng Quang Trường |
+| Nguyễn Đại | 03072 | Cloud DevOps, Web Delivery | CI/CD, môi trường, đóng gói, triển khai | Nguyễn Thanh Sơn |
+| Nguyễn Thanh Sơn | 03318 | Computer Vision, Application | Web app, visual QA, scorer, trình bày | Đặng Hoàng Gia |
+| Hoàng Quang Trường | 03347 | Data Platform, QA | Loader, validator, QA automation | Nguyễn Đại |
+| Đặng Hoàng Gia | 03065 | 3D LiDAR, CVAT Technical | Geometry, PCD, calibration, CVAT adapter | Vũ Đức Toàn |
+
+Mỗi deliverable có một owner và một reviewer. Chi tiết RACI và minh chứng công việc
+nằm trong `docs/TEAM_WORK_ASSIGNMENT_REPORT.md`.
+
+## 8. Quy trình vận hành và demo
+
+1. Upload archive nuScenes trong Converter và chọn `v1.0-mini`.
+2. Chọn scene/frame, năm job và seed; tạo Teaching Pack.
+3. Mở 3D QA Studio, quét toàn pack và xử lý hàng đợi P0–P3.
+4. Chọn Student ZIP vừa tạo trong CVAT Sync để tạo project/task.
+5. Sau annotation, lấy kết quả về và chạy bộ chấm.
+6. Trình bày các chỉ số cuboid, Import success và GT fidelity.
+
+Kịch bản thuyết trình 10 phút dùng `deliverables/M43_Presentation.html`. Phím mũi tên
+hoặc Space chuyển slide; `F` bật toàn màn hình; `N` bật ghi chú; `O` mở tổng quan.
+
+## 9. Kiểm thử và tiêu chí nghiệm thu
+
+- Ruff không có lỗi trên `streamlit_app.py`, `src` và `tests`.
+- 12/12 unit test đạt.
+- Streamlit AppTest hiển thị đúng sáu tab và không có exception.
+- Archive `.tgz` được giải nén thử thành công.
+- Student ZIP không chứa Teacher Ground Truth.
+- Report và slide không đưa Trainval vào số liệu chấm.
+
+## 10. Rủi ro và biện pháp giảm thiểu
+
+| Rủi ro | Tác động | Biện pháp |
 |---|---|---|
-| Chuẩn bị | Dữ liệu, schema, fixture và config | App nhận diện phiên bản dữ liệu |
-| Converter | Loader, transform, PCD, camera | Tạo đủ Student và Teacher Pack |
-| Tích hợp | CVAT task, labels, assignments | LiDAR và related images hiển thị đúng |
-| Đánh giá | Validator, scorer, pilot | Có Import success, GT fidelity và báo cáo cuboid |
-| Bàn giao | Hướng dẫn, báo cáo, slide | Thành viên khác có thể chạy lại quy trình |
+| Nhầm hệ tọa độ | Cuboid lệch point cloud | Unit test và QA trực quan |
+| Đảo kích thước/quaternion | Hình học sai | Schema cố định và validator |
+| Lộ Teacher Pack | Mất giá trị bài tập | Tách artifact và phân quyền |
+| Archive độc hại | Ghi file ngoài workspace | Chặn path traversal, link và file đặc biệt |
+| CVAT không hiện camera | Khó xác định lớp | Related images, calibration và checklist layout |
+| KPI cấu trúc đạt nhưng nhãn sai nghĩa | Đánh giá quá lạc quan | Review thủ công và pilot độc lập |
 
-## 8. Rủi ro và giới hạn
+## 11. Kết luận và hướng phát triển
 
-| Rủi ro | Tác động | Cách giảm thiểu |
-|---|---|---|
-| Nhầm hệ tọa độ | Cuboid lệch khỏi point cloud | Unit test và duyệt trực quan trong CVAT |
-| Đảo kích thước hoặc quaternion | Sai hình học | Schema cố định và validator |
-| Lộ Teacher Pack | Mất giá trị bài tập | Tách artifact và kênh chia sẻ |
-| Asset mini thiếu hoặc sai checksum | Frame không import được | Validator asset và cổng phát hành 100% |
-| CVAT không hiện camera | Khó nhận dạng lớp | Related images, calibration và hướng dẫn layout |
-| Chỉ số cấu trúc đạt nhưng nhãn sai nghĩa | Đánh giá quá lạc quan | Duyệt trực quan và pilot người dùng |
+Dự án đáp ứng đủ Student, Teacher, converter và instructions cho nuScenes-mini. Bản
+hoàn thiện không chỉ chuyển dữ liệu mà còn tạo một chu trình giảng dạy khép kín:
+chuẩn bị → QA → giao việc → tracking → chấm → báo cáo. Các hướng tiếp theo là pilot
+với lớp học thật, bổ sung 3D IoU, theo dõi thời gian thao tác theo job và mở rộng
+tracking trên nhiều chuỗi keyframe hơn.
 
-## 9. Kết luận
+## Tài liệu tham khảo
 
-Dự án đáp ứng yêu cầu về folder Student và Teacher, converter và hướng dẫn trên nuScenes-mini. Hệ thống bổ sung 3D QA Studio, tích hợp PCD cùng sáu camera trong CVAT, chia năm job theo khối lượng ground truth và tạo báo cáo chấm rõ số cuboid đúng, thiếu và dư. Bước tiếp theo là pilot với người dùng độc lập và đo thời gian hoàn thành bài thực hành.
+1. nuScenes dataset và schema: <https://www.nuscenes.org/nuscenes>
+2. nuScenes devkit: <https://github.com/nutonomy/nuscenes-devkit>
+3. CVAT 3D annotation: <https://docs.cvat.ai/docs/manual/advanced/3d-object-annotation/>
 
