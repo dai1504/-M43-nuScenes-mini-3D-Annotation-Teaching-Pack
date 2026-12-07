@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import BinaryIO, Optional
 
 import altair as alt
 import numpy as np
@@ -52,6 +52,8 @@ DELIVERABLES = PROJECT_ROOT / "deliverables"
 DEMO_PACK = PROJECT_ROOT / "demo_data" / "pack"
 MAX_EXTRACTED_UPLOAD_BYTES = 6 * 1024 * 1024 * 1024
 MAX_UPLOAD_MEMBERS = 200_000
+CLOUD_DATASET_UPLOAD_MB = 512
+UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024
 
 
 def render_canvas_3d(
@@ -232,11 +234,11 @@ def materialize_uploaded_pack(payload: bytes) -> Path:
     return teacher_manifest.parent
 
 
-def _extract_uploaded_archive(payload: bytes, filename: str, destination: Path) -> None:
+def _extract_uploaded_archive(archive_path: Path, filename: str, destination: Path) -> None:
     """Extract ZIP/TAR/TGZ data after validating size, count and member paths."""
     root = destination.resolve()
-    if zipfile.is_zipfile(io.BytesIO(payload)):
-        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+    if zipfile.is_zipfile(archive_path):
+        with zipfile.ZipFile(archive_path) as archive:
             members = archive.infolist()
             if len(members) > MAX_UPLOAD_MEMBERS:
                 raise ValueError("Archive chứa quá nhiều file")
@@ -250,7 +252,7 @@ def _extract_uploaded_archive(payload: bytes, filename: str, destination: Path) 
         return
 
     try:
-        with tarfile.open(fileobj=io.BytesIO(payload), mode="r:*") as archive:
+        with tarfile.open(archive_path, mode="r:*") as archive:
             members = archive.getmembers()
             if len(members) > MAX_UPLOAD_MEMBERS:
                 raise ValueError("Archive chứa quá nhiều file")
@@ -269,23 +271,46 @@ def _extract_uploaded_archive(payload: bytes, filename: str, destination: Path) 
         ) from error
 
 
-def materialize_uploaded_dataset(payload: bytes, filename: str) -> Path:
-    """Safely extract a nuScenes ZIP/TGZ/TAR and return its detected dataroot."""
-    digest = hashlib.sha256(payload).hexdigest()[:16]
-    destination = DEFAULT_RUNS / "dataset_uploads" / digest
-    marker = destination / ".extract-complete"
-    if not marker.is_file():
-        destination.mkdir(parents=True, exist_ok=True)
-        _extract_uploaded_archive(payload, filename, destination)
-        marker.write_text("ok\n", encoding="utf-8")
-    candidates = {
-        scene_file.parent.parent.resolve()
-        for scene_file in destination.rglob("scene.json")
-        if scene_file.parent.name.startswith("v1.0-")
-    }
-    if not candidates:
-        raise ValueError("Không tìm thấy metadata v1.0-*/scene.json trong archive")
-    return max(candidates, key=lambda path: len(list(path.glob("v1.0-*"))))
+def materialize_uploaded_dataset(payload: bytes | BinaryIO, filename: str) -> Path:
+    """Stream a nuScenes archive to disk, safely extract it and return its dataroot."""
+    incoming = DEFAULT_RUNS / "dataset_uploads" / ".incoming"
+    incoming.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    source = io.BytesIO(payload) if isinstance(payload, bytes) else payload
+    source.seek(0)
+    with tempfile.TemporaryDirectory(prefix="m43-upload-", dir=incoming) as workspace:
+        archive_path = Path(workspace) / "dataset.archive"
+        with archive_path.open("wb") as output:
+            while chunk := source.read(UPLOAD_CHUNK_BYTES):
+                digest.update(chunk)
+                output.write(chunk)
+
+        destination = incoming.parent / f"v2-{digest.hexdigest()[:16]}"
+        marker = destination / ".extract-complete"
+        extraction = destination
+        if not marker.is_file():
+            extraction = Path(workspace) / "extracted"
+            extraction.mkdir()
+            _extract_uploaded_archive(archive_path, filename, extraction)
+        candidates = {
+            scene_file.parent.parent
+            for scene_file in extraction.rglob("scene.json")
+            if scene_file.parent.name.startswith("v1.0-")
+        }
+        if not candidates:
+            raise ValueError(
+                "Không tìm thấy v1.0-*/scene.json. Hãy chọn gói nuScenes có cả metadata "
+                "và dữ liệu cảm biến. Gói chỉ có file blobs hoặc Student CVAT ZIP không đủ."
+            )
+        dataroot = max(candidates, key=lambda path: (len(list(path.glob("v1.0-*"))), str(path)))
+        if extraction != destination:
+            (extraction / marker.name).write_text("ok\n", encoding="utf-8")
+            try:
+                extraction.rename(destination)
+            except OSError:
+                if not marker.is_file():
+                    raise
+        return (destination / dataroot.relative_to(extraction)).resolve()
 
 
 def materialize_uploaded_file(payload: bytes, filename: str, category: str) -> Path:
@@ -586,19 +611,29 @@ with convert_tab:
     dataset = ""
     with source_left:
         if dataset_source == "Upload nuScenes TGZ / ZIP":
+            st.info(
+                "Bản online nhận archive subset tối đa 512 MB. File nuScenes Mini/Trainval "
+                "đầy đủ thường lớn hơn giới hạn RAM của Streamlit Community Cloud; hãy chạy "
+                "local với file đầy đủ hoặc tạo subset nhỏ trước khi upload."
+            )
             uploaded_dataset = st.file_uploader(
                 "nuScenes dataset (.tgz, .tar.gz, .tar hoặc .zip)",
                 type=["tgz", "gz", "tar", "zip"],
                 key="nuscenes-dataset-upload",
-                help="Có thể upload trực tiếp file blob tải từ nuScenes. Archive cần có metadata v1.0-* và dữ liệu cảm biến tương ứng.",
+                max_upload_size=CLOUD_DATASET_UPLOAD_MB,
+                help="Archive subset cần có metadata v1.0-* và dữ liệu cảm biến tương ứng. File đầy đủ nhiều GB nên chạy bằng bản local.",
             )
             if uploaded_dataset is not None:
                 try:
-                    dataset = str(
-                        materialize_uploaded_dataset(
-                            uploaded_dataset.getvalue(), uploaded_dataset.name
+                    with st.spinner(
+                        f"Đang kiểm tra và giải nén {uploaded_dataset.name} "
+                        f"({readable_size(uploaded_dataset.size)})..."
+                    ):
+                        dataset = str(
+                            materialize_uploaded_dataset(
+                                uploaded_dataset, uploaded_dataset.name
+                            )
                         )
-                    )
                     st.success(f"Đã giải nén {uploaded_dataset.name} và nhận diện dataset nuScenes")
                 except Exception as error:
                     st.error(f"Không thể đọc archive nuScenes: {error}")
