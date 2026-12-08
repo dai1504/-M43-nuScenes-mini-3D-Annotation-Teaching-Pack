@@ -52,7 +52,6 @@ DELIVERABLES = PROJECT_ROOT / "deliverables"
 DEMO_PACK = PROJECT_ROOT / "demo_data" / "pack"
 MAX_EXTRACTED_UPLOAD_BYTES = 6 * 1024 * 1024 * 1024
 MAX_UPLOAD_MEMBERS = 200_000
-CLOUD_DATASET_UPLOAD_MB = 512
 UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024
 
 
@@ -612,15 +611,13 @@ with convert_tab:
     with source_left:
         if dataset_source == "Upload nuScenes TGZ / ZIP":
             st.info(
-                "Bản online nhận archive subset tối đa 512 MB. File nuScenes Mini/Trainval "
-                "đầy đủ thường lớn hơn giới hạn RAM của Streamlit Community Cloud; hãy chạy "
-                "local với file đầy đủ hoặc tạo subset nhỏ trước khi upload."
+                "Trình tải dùng giới hạn của máy chủ Streamlit. Với bộ nuScenes Mini/Trainval "
+                "đầy đủ, chạy local và chọn Dataset mặc định trên máy để không phải upload."
             )
             uploaded_dataset = st.file_uploader(
                 "nuScenes dataset (.tgz, .tar.gz, .tar hoặc .zip)",
                 type=["tgz", "gz", "tar", "zip"],
                 key="nuscenes-dataset-upload",
-                max_upload_size=CLOUD_DATASET_UPLOAD_MB,
                 help="Archive subset cần có metadata v1.0-* và dữ liệu cảm biến tương ứng. File đầy đủ nhiều GB nên chạy bằng bản local.",
             )
             if uploaded_dataset is not None:

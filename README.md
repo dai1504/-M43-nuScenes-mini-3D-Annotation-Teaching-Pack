@@ -59,10 +59,12 @@ annotation, đồng thời cho phép chọn một hoặc nhiều scene. Có hai 
 ngẫu nhiên phân tán theo seed hoặc liên tiếp theo thời gian. Phiên bản không có
 ground truth sẽ được nhận diện và khóa thao tác tạo Teacher Pack.
 
-> **Giới hạn bản online:** Streamlit Community Cloud nhận archive nuScenes subset tối
-> đa 512 MB. Uploader ghi archive theo luồng xuống đĩa để giảm sao chép bộ nhớ. File
-> Mini/Trainval đầy đủ vài GB cần chạy local với `data/nuscenes`; không tăng
-> `server.maxUploadSize` lên nhiều GB vì giới hạn RAM của Community Cloud thấp hơn.
+> **Tệp lớn:** Không còn trần 512 MB riêng của Converter. Các uploader dùng
+> `server.maxUploadSize` của Streamlit (mặc định repo: 2048 MB mỗi tệp).
+> Có thể cấu hình khi chạy local, ví dụ `python3 -m streamlit run streamlit_app.py --server.maxUploadSize=4096`.
+> Máy chủ vẫn cần đủ RAM và dung lượng đĩa; giới hạn giải nén và kiểm tra archive
+> vẫn được giữ. Với Mini/Trainval đầy đủ, giải nén vào `data/nuscenes` và dùng nguồn
+> dataset trên máy để không phải upload.
 
 ```bash
 python3 -m pip install -e '.[app]'

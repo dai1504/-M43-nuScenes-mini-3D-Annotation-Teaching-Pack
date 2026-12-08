@@ -8,7 +8,8 @@ font = "sans serif"
 
 [server]
 headless = true
-maxUploadSize = 512
+# Streamlit requires a numeric limit; deployments can override this setting.
+maxUploadSize = 2048
 
 [browser]
 gatherUsageStats = false
