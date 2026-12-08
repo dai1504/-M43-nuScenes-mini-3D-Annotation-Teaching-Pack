@@ -59,12 +59,10 @@ annotation, đồng thời cho phép chọn một hoặc nhiều scene. Có hai 
 ngẫu nhiên phân tán theo seed hoặc liên tiếp theo thời gian. Phiên bản không có
 ground truth sẽ được nhận diện và khóa thao tác tạo Teacher Pack.
 
-> **Tệp lớn:** Không còn trần 512 MB riêng của Converter. Các uploader dùng
-> `server.maxUploadSize` của Streamlit (mặc định repo: 2048 MB mỗi tệp).
-> Có thể cấu hình khi chạy local, ví dụ `python3 -m streamlit run streamlit_app.py --server.maxUploadSize=4096`.
-> Máy chủ vẫn cần đủ RAM và dung lượng đĩa; giới hạn giải nén và kiểm tra archive
-> vẫn được giữ. Với Mini/Trainval đầy đủ, giải nén vào `data/nuscenes` và dùng nguồn
-> dataset trên máy để không phải upload.
+> **Tệp lớn:** Converter không đặt trần riêng cho archive nuScenes và không giới hạn
+> kích thước sau giải nén. Streamlit vẫn yêu cầu `server.maxUploadSize` dạng số,
+> cấu hình repo là 65536 MB mỗi tệp. VPS cần đủ RAM và ổ đĩa vì Streamlit giữ file
+> upload trong bộ nhớ. Có thể đặt mức phù hợp bằng cờ `--server.maxUploadSize`.
 
 ```bash
 python3 -m pip install -e '.[app]'

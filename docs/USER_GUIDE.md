@@ -33,18 +33,17 @@ Metadata, LiDAR và camera phải nằm chung một dataroot. Có thể upload t
 `v1.0-*/scene.json` và nhận diện dataroot. Tùy chọn `data/nuscenes` chỉ dùng khi chạy
 cục bộ. Trainval có thể tải từng part; web app chỉ cho chọn các scene đã đủ LiDAR.
 
-Uploader dùng `server.maxUploadSize` của Streamlit, mặc định repo là **2048 MB mỗi tệp**.
-RAM và dung lượng đĩa của máy chủ có thể thấp hơn mức này. Giới hạn giải nén và
-kiểm tra an toàn của archive vẫn áp dụng. Với Mini hoặc Trainval đầy đủ, dùng
-dataset đã giải nén trên máy. Lỗi console `/api/v2/user/details 404` của lớp host
-Streamlit không phải lỗi đọc archive.
+Uploader dùng `server.maxUploadSize` của Streamlit, mặc định repo là **65536 MB mỗi tệp**.
+Converter không đặt mức tối đa cho dữ liệu nuScenes sau giải nén. RAM và ổ đĩa của VPS
+phải đủ cho file nén, dữ liệu giải nén và file kết quả. Streamlit giữ file upload trong
+bộ nhớ, nên với Trainval lớn cần ưu tiên đặt dữ liệu trực tiếp trên VPS.
 
 ## 3. Tạo Teaching Pack
 
 1. Mở tab **Converter**.
 2. Chọn **Upload nuScenes TGZ / ZIP** và chờ thông báo đã nhận diện dataset.
-   Với bộ nuScenes đầy đủ, chạy app local, giải nén vào `data/nuscenes` và chọn
-   **Dataset mặc định trên máy** để không phải upload.
+   Trên VPS cũng có thể giải nén trước vào `data/nuscenes` rồi chọn
+   **Dataset mặc định trên máy**.
 3. Chọn `v1.0-mini` hoặc `v1.0-trainval`.
 4. Chọn scene. Để trống nếu muốn lấy mẫu trên toàn bộ dữ liệu sẵn sàng.
 5. Chọn cách lấy frame:

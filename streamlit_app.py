@@ -241,8 +241,6 @@ def _extract_uploaded_archive(archive_path: Path, filename: str, destination: Pa
             members = archive.infolist()
             if len(members) > MAX_UPLOAD_MEMBERS:
                 raise ValueError("Archive chứa quá nhiều file")
-            if sum(item.file_size for item in members) > MAX_EXTRACTED_UPLOAD_BYTES:
-                raise ValueError("Dataset sau giải nén vượt quá giới hạn 6 GB")
             for item in members:
                 target = (destination / item.filename).resolve()
                 if target != root and root not in target.parents:
@@ -255,8 +253,6 @@ def _extract_uploaded_archive(archive_path: Path, filename: str, destination: Pa
             members = archive.getmembers()
             if len(members) > MAX_UPLOAD_MEMBERS:
                 raise ValueError("Archive chứa quá nhiều file")
-            if sum(item.size for item in members if item.isfile()) > MAX_EXTRACTED_UPLOAD_BYTES:
-                raise ValueError("Dataset sau giải nén vượt quá giới hạn 6 GB")
             for item in members:
                 if not (item.isfile() or item.isdir()):
                     raise ValueError("TGZ chứa link hoặc kiểu file đặc biệt không an toàn")
@@ -611,14 +607,14 @@ with convert_tab:
     with source_left:
         if dataset_source == "Upload nuScenes TGZ / ZIP":
             st.info(
-                "Trình tải dùng giới hạn của máy chủ Streamlit. Với bộ nuScenes Mini/Trainval "
-                "đầy đủ, chạy local và chọn Dataset mặc định trên máy để không phải upload."
+                "Có thể tải archive nuScenes lớn trên VPS nếu RAM và ổ đĩa đủ. "
+                "Giới hạn mỗi file do cấu hình Streamlit của máy chủ quyết định."
             )
             uploaded_dataset = st.file_uploader(
                 "nuScenes dataset (.tgz, .tar.gz, .tar hoặc .zip)",
                 type=["tgz", "gz", "tar", "zip"],
                 key="nuscenes-dataset-upload",
-                help="Archive subset cần có metadata v1.0-* và dữ liệu cảm biến tương ứng. File đầy đủ nhiều GB nên chạy bằng bản local.",
+                help="Archive cần có metadata v1.0-* và dữ liệu cảm biến tương ứng.",
             )
             if uploaded_dataset is not None:
                 try:

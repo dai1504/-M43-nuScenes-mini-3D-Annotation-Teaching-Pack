@@ -8,8 +8,8 @@ font = "sans serif"
 
 [server]
 headless = true
-# Streamlit requires a numeric limit; deployments can override this setting.
-maxUploadSize = 2048
+# Streamlit requires a numeric limit. Set a practical ceiling for self-hosted VPS.
+maxUploadSize = 65536
 
 [browser]
 gatherUsageStats = false
