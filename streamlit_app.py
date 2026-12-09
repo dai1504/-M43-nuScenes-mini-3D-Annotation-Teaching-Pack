@@ -599,11 +599,18 @@ st.markdown(
 with convert_tab:
     section_header("Build workspace", "Tạo teaching pack", "Chọn nguồn dữ liệu và cấu hình. Mỗi lần chạy được lưu độc lập để dễ kiểm tra và tái lập.")
     if FREE_TIER_MODE:
-        st.info(
-            "Chế độ Google Cloud Free Tier: dùng Teaching Pack demo tích hợp. "
-            "VM 1 GB RAM không nhận archive nuScenes nhiều GB qua trình duyệt. "
-            "Các tab QA, Tracking, GT Compare và Chấm bài vẫn dùng được."
-        )
+        if (DEFAULT_DATASET / "v1.0-mini" / "scene.json").is_file():
+            st.info(
+                "Chế độ Google Cloud Free Tier: nuScenes-mini đã được đặt trực tiếp trên VM. "
+                "Hãy chọn vài frame để convert thử; VM 1 GB RAM không phù hợp chạy cả bộ cùng lúc. "
+                "Upload archive nhiều GB qua trình duyệt vẫn được tắt."
+            )
+        else:
+            st.info(
+                "Chế độ Google Cloud Free Tier: dùng Teaching Pack demo tích hợp. "
+                "VM 1 GB RAM không nhận archive nuScenes nhiều GB qua trình duyệt. "
+                "Các tab QA, Tracking, GT Compare và Chấm bài vẫn dùng được."
+            )
         dataset_source = "Dataset mặc định trên máy"
     else:
         dataset_source = st.radio(

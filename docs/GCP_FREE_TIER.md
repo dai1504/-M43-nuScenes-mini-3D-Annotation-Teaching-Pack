@@ -9,8 +9,9 @@ upload còn **32 MB/tệp** và Teaching Pack giải nén tối đa **256 MB**. 
 upload áp dụng cho mọi uploader của app.
 
 VM này không thích hợp để upload/giải nén nuScenes-mini 3,88 GB hoặc Trainval qua
-Streamlit. Giá trị `maxUploadSize = 65536` trong cấu hình repo dành cho máy mạnh hơn;
-service Free Tier ghi đè bằng cờ `--server.maxUploadSize=32`.
+Streamlit. Có thể truyền gói mini bằng `rsync`/SCP, giải nén vào `data/nuscenes`,
+rồi convert thử vài frame. Giá trị `maxUploadSize = 65536` trong cấu hình repo dành
+cho máy mạnh hơn; service Free Tier ghi đè bằng cờ `--server.maxUploadSize=32`.
 
 ## 1. Tạo VM
 
@@ -59,9 +60,10 @@ Nginx chuyển tiếp đến Streamlit chỉ lắng nghe ở `127.0.0.1:8501`.
   **CVAT Sync**, cấu hình domain và HTTPS trước khi nhập token.
 - File upload, kết quả và swap nằm trên ổ VM. `artifacts/` không được Git theo dõi;
   hãy xóa bản thử cũ khi đầy ổ.
-- Muốn convert nuScenes thật, dùng máy có RAM/ổ đĩa lớn hơn; đưa dataset lên VM qua
-  SCP hoặc Cloud Storage rồi chọn **Dataset mặc định trên máy**. Chế độ Free Tier
-  hiện chỉ dành cho demo tích hợp.
+- Muốn convert nuScenes thật trên VM này, đưa dataset lên qua `rsync`/SCP rồi chọn
+  **Dataset mặc định trên máy** và giới hạn số frame. Với cả bộ hoặc Trainval,
+  dùng máy có RAM/ổ đĩa lớn hơn. Chế độ Free Tier vẫn hỗ trợ demo tích hợp khi
+  chưa có dataset trên VM.
 
 Tham khảo: [Google Cloud Free Tier](https://docs.cloud.google.com/free/docs/free-cloud-features),
 [giá external IP](https://cloud.google.com/vpc/pricing),
