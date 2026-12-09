@@ -15,9 +15,6 @@ project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 app_user="$(id -un)"
 app_group="$(id -gn)"
 
-sudo apt-get update
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-pip nginx
-
 # The 1 GB VM needs swap for dependency installation and short demo bursts.
 if [[ ! -f /swapfile ]]; then
   sudo fallocate -l 2G /swapfile
@@ -30,6 +27,9 @@ fi
 if ! grep -Eq '^/swapfile[[:space:]]' /etc/fstab; then
   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
 fi
+
+sudo apt-get update
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv python3-pip nginx
 
 python3 -m venv "$project_dir/.venv"
 "$project_dir/.venv/bin/python" -m pip install --no-cache-dir --upgrade pip
