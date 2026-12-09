@@ -168,6 +168,11 @@ Quy trình tạo dữ liệu giả lập năm job nằm trong
 
 ## Public cloud demo
 
+Muốn chạy demo trên VM Google Cloud `e2-micro`, xem
+[`docs/GCP_FREE_TIER.md`](docs/GCP_FREE_TIER.md). Installer tại
+[`deploy/gcp-free/install.sh`](deploy/gcp-free/install.sh) bật chế độ demo,
+giới hạn upload 32 MB và chạy Streamlit qua Nginx.
+
 Ứng dụng đã được chuẩn bị cho Streamlit Community Cloud. Bản online dùng point cloud
 mô phỏng nhỏ trong `demo_data/` để khách truy cập thử 3D QA mà không phát hành lại dữ
 liệu nuScenes. Chức năng convert toàn bộ vẫn chạy cục bộ với bộ nuScenes-mini có bản quyền.

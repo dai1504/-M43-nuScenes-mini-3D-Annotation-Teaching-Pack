@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import sys
 import tarfile
 import tempfile
@@ -50,8 +51,9 @@ DEFAULT_DATASET = PROJECT_ROOT / "data" / "nuscenes"
 DEFAULT_RUNS = PROJECT_ROOT / "artifacts" / "web_runs"
 DELIVERABLES = PROJECT_ROOT / "deliverables"
 DEMO_PACK = PROJECT_ROOT / "demo_data" / "pack"
-MAX_EXTRACTED_UPLOAD_BYTES = 6 * 1024 * 1024 * 1024
-MAX_UPLOAD_MEMBERS = 200_000
+FREE_TIER_MODE = os.environ.get("M43_FREE_TIER", "").lower() in {"1", "true", "yes"}
+MAX_EXTRACTED_UPLOAD_BYTES = (256 * 1024 * 1024 if FREE_TIER_MODE else 6 * 1024 * 1024 * 1024)
+MAX_UPLOAD_MEMBERS = 5_000 if FREE_TIER_MODE else 200_000
 UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024
 
 
@@ -217,7 +219,7 @@ def materialize_uploaded_pack(payload: bytes) -> Path:
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             total_size = sum(item.file_size for item in archive.infolist())
             if total_size > MAX_EXTRACTED_UPLOAD_BYTES:
-                raise ValueError("Teaching Pack sau giải nén vượt quá giới hạn 6 GB")
+                raise ValueError("Teaching Pack sau giải nén vượt quá giới hạn máy chủ")
             if len(archive.infolist()) > MAX_UPLOAD_MEMBERS:
                 raise ValueError("ZIP chứa quá nhiều file")
             root = destination.resolve()
@@ -596,12 +598,20 @@ st.markdown(
 
 with convert_tab:
     section_header("Build workspace", "Tạo teaching pack", "Chọn nguồn dữ liệu và cấu hình. Mỗi lần chạy được lưu độc lập để dễ kiểm tra và tái lập.")
-    dataset_source = st.radio(
-        "Nguồn nuScenes",
-        ["Upload nuScenes TGZ / ZIP", "Dataset mặc định trên máy"],
-        horizontal=True,
-        help="App tự giải nén và tìm thư mục metadata v1.0-* trong .tgz, .tar.gz, .tar hoặc .zip.",
-    )
+    if FREE_TIER_MODE:
+        st.info(
+            "Chế độ Google Cloud Free Tier: dùng Teaching Pack demo tích hợp. "
+            "VM 1 GB RAM không nhận archive nuScenes nhiều GB qua trình duyệt. "
+            "Các tab QA, Tracking, GT Compare và Chấm bài vẫn dùng được."
+        )
+        dataset_source = "Dataset mặc định trên máy"
+    else:
+        dataset_source = st.radio(
+            "Nguồn nuScenes",
+            ["Upload nuScenes TGZ / ZIP", "Dataset mặc định trên máy"],
+            horizontal=True,
+            help="App tự giải nén và tìm thư mục metadata v1.0-* trong .tgz, .tar.gz, .tar hoặc .zip.",
+        )
     source_left, source_right = st.columns([1.8, 1])
     dataset = ""
     with source_left:
