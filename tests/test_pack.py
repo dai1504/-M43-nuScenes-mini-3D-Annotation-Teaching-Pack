@@ -119,6 +119,41 @@ def make_fixture(tmp_path: Path) -> Path:
 
 
 class PackTest(unittest.TestCase):
+    def test_build_refuses_nonempty_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dataroot = make_fixture(root)
+            output = root / "pack"
+            output.mkdir()
+            marker = output / "keep.txt"
+            marker.write_text("existing work", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                build_pack({"dataroot": str(dataroot), "output": str(output)})
+            self.assertEqual(marker.read_text(encoding="utf-8"), "existing work")
+
+    def test_validator_rejects_empty_ground_truth_and_escaping_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dataroot = make_fixture(root)
+            output = root / "pack"
+            build_pack({"dataroot": str(dataroot), "output": str(output), "asset_mode": "copy"})
+
+            label_path = output / "teacher" / "labels" / "sample.json"
+            label = json.loads(label_path.read_text(encoding="utf-8"))
+            label["boxes"] = []
+            label_path.write_text(json.dumps(label), encoding="utf-8")
+            result = validate_pack(output)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["gt_fidelity"], 0.0)
+            self.assertIn("pack contains no ground-truth cuboids", result["errors"])
+
+            manifest_path = output / "student" / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["samples"][0]["lidar_file"] = "../../outside.bin"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            result = validate_pack(output)
+            self.assertIn("sample sample: invalid lidar asset path", result["errors"])
+
     def test_build_and_validate_pack(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

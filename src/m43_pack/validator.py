@@ -33,6 +33,17 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _asset_path(root: Path, value: str) -> Path:
+    """Keep manifest paths inside the pack while allowing generated file symlinks."""
+    relative = Path(value)
+    if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+        raise ValueError("invalid relative asset path")
+    candidate = root / relative
+    if not candidate.parent.resolve().is_relative_to(root.resolve()):
+        raise ValueError("asset directory escapes the pack")
+    return candidate
+
+
 def validate_pack(pack_dir: Path) -> Dict[str, Any]:
     pack_dir = Path(pack_dir).resolve()
     errors: List[str] = []
@@ -58,16 +69,25 @@ def validate_pack(pack_dir: Path) -> Dict[str, Any]:
         if not teacher_row:
             errors.append(f"sample {token}: missing teacher row")
             continue
-        asset = pack_dir / "student" / row["lidar_file"]
-        if not asset.is_file():
-            errors.append(f"sample {token}: missing lidar asset")
-        elif _sha256(asset) != row["lidar_sha256"]:
-            errors.append(f"sample {token}: lidar checksum mismatch")
-        else:
-            valid_assets += 1
+        try:
+            asset = _asset_path(pack_dir / "student", row["lidar_file"])
+        except (TypeError, ValueError):
+            errors.append(f"sample {token}: invalid lidar asset path")
+            asset = None
+        if asset is not None:
+            if not asset.is_file():
+                errors.append(f"sample {token}: missing lidar asset")
+            elif _sha256(asset) != row["lidar_sha256"]:
+                errors.append(f"sample {token}: lidar checksum mismatch")
+            else:
+                valid_assets += 1
         for camera in row.get("cameras", []):
             total_camera_assets += 1
-            camera_asset = pack_dir / "student" / camera["file"]
+            try:
+                camera_asset = _asset_path(pack_dir / "student", camera["file"])
+            except (TypeError, ValueError):
+                errors.append(f"sample {token}: invalid camera asset path")
+                continue
             if not camera_asset.is_file():
                 errors.append(
                     f"sample {token}: missing camera asset {camera.get('channel', '?')}"
@@ -78,7 +98,11 @@ def validate_pack(pack_dir: Path) -> Dict[str, Any]:
                 )
             else:
                 valid_camera_assets += 1
-        label_path = pack_dir / "teacher" / teacher_row["label_file"]
+        try:
+            label_path = _asset_path(pack_dir / "teacher", teacher_row["label_file"])
+        except (TypeError, ValueError):
+            errors.append(f"sample {token}: invalid teacher label path")
+            continue
         if not label_path.is_file():
             errors.append(f"sample {token}: missing teacher label")
             continue
@@ -108,7 +132,9 @@ def validate_pack(pack_dir: Path) -> Dict[str, Any]:
                 errors.append(f"sample {token}: malformed box {box.get('annotation_token', '?')}")
 
     import_success = valid_assets / len(student) if student else 0.0
-    gt_fidelity = valid_boxes / total_boxes if total_boxes else 1.0
+    if total_boxes == 0:
+        errors.append("pack contains no ground-truth cuboids")
+    gt_fidelity = valid_boxes / total_boxes if total_boxes else 0.0
     return {
         "ok": not errors and import_success == 1.0 and gt_fidelity == 1.0,
         "sample_count": len(student),

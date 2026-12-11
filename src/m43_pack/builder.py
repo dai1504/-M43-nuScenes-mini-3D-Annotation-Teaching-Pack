@@ -163,6 +163,8 @@ def build_pack(config: Dict[str, Any], config_base: Path = Path.cwd()) -> Dict[s
 
     dataroot = resolve(str(config["dataroot"]))
     output = resolve(str(config.get("output", "pack")))
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise FileExistsError(f"output must be an empty directory: {output}")
     version = str(config.get("version", "v1.0-mini"))
     scene_names = [str(name) for name in config.get("scene_names", [])]
     max_samples = int(config.get("max_samples", 80))

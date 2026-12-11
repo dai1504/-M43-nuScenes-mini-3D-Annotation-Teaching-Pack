@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#081119">
+  <title>M43 Web App · Slide thuyết trình và hỏi đáp</title>
+  <style>
+    :root {
+      --bg:#081119;--surface:#0d1b25;--surface2:#122530;--line:#29404c;
+      --text:#ecf7f7;--muted:#a9c0c8;--soft:#78929b;--cyan:#5ce5ef;
+      --mint:#a8efae;--amber:#ffd17b;--coral:#ff8a86;
+      --font:Inter,"Segoe UI",Arial,sans-serif;--mono:"SFMono-Regular",Consolas,monospace;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;width:100%;height:100%;background:#04090e;color:var(--text);font-family:var(--font)}
+    body{overflow:hidden}
+    button,a{font:inherit}
+    button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+    .deck{position:fixed;inset:0;width:min(100vw,177.777vh);height:min(100vh,56.25vw);margin:auto;overflow:hidden;background:var(--bg);box-shadow:0 0 70px #000}
+    .slide{position:absolute;inset:0;display:grid;grid-template-rows:auto 1fr auto;padding:4.4% 5.7% 3.8%;opacity:0;visibility:hidden;transform:translateX(28px);transition:opacity .32s ease,transform .32s ease;background:
+      radial-gradient(circle at 88% 12%,rgba(92,229,239,.09),transparent 25%),
+      linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px),var(--bg);
+      background-size:auto,32px 32px,32px 32px,auto}
+    .slide.active{opacity:1;visibility:visible;transform:none;z-index:2}
+    .top,.bottom{display:flex;align-items:center;justify-content:space-between;gap:16px;position:relative;z-index:2}
+    .eyebrow{color:var(--cyan);font:700 clamp(9px,1vw,15px)/1.2 var(--mono);letter-spacing:.16em;text-transform:uppercase}
+    .eyebrow:before{content:"";display:inline-block;width:18px;height:2px;margin:0 10px 4px 0;background:var(--cyan)}
+    .meta,.bottom{color:var(--soft);font:600 clamp(9px,.78vw,12px)/1.3 var(--mono);letter-spacing:.06em}
+    .bottom{border-top:1px solid var(--line);padding-top:12px}
+    .content{display:flex;flex-direction:column;justify-content:center;gap:clamp(12px,1.8vw,25px);min-height:0;position:relative;z-index:2}
+    h1,h2,h3,p{margin:0}
+    h1,h2,h3{letter-spacing:-.045em}
+    h1{font-size:clamp(43px,6.6vw,102px);line-height:.92;max-width:1100px}
+    h2{font-size:clamp(30px,4.2vw,66px);line-height:1.02;max-width:1130px}
+    h3{font-size:clamp(16px,1.6vw,25px);line-height:1.15}
+    .lead{font-size:clamp(13px,1.5vw,24px);line-height:1.48;color:var(--muted);max-width:1050px}
+    .small{font-size:clamp(10px,1vw,16px);line-height:1.5;color:var(--muted)}
+    .cyan{color:var(--cyan)}.mint{color:var(--mint)}.amber{color:var(--amber)}.coral{color:var(--coral)}
+    .chips{display:flex;flex-wrap:wrap;gap:9px}
+    .chip{display:inline-flex;align-items:center;padding:8px 11px;border:1px solid #31505b;border-radius:99px;background:#0b1c24;color:#c4dadd;font:700 clamp(9px,.82vw,13px)/1.2 var(--mono)}
+    .chip.live:before{content:"";width:7px;height:7px;margin-right:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint)}
+    .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,1.4vw,22px)}
+    .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.2vw,18px)}
+    .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(9px,1.1vw,17px)}
+    .panel{padding:clamp(14px,1.55vw,24px);border:1px solid var(--line);border-radius:12px;background:linear-gradient(140deg,rgba(17,37,48,.96),rgba(10,23,31,.96));min-width:0}
+    .panel b{display:block;color:var(--cyan);font:700 clamp(10px,.9vw,14px)/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:9px}
+    .panel p,.panel li{color:var(--muted);font-size:clamp(10px,1vw,16px);line-height:1.46}
+    .panel ul{padding-left:19px;margin:8px 0 0}
+    .metric{font-size:clamp(29px,3.5vw,55px);font-weight:800;letter-spacing:-.06em}
+    .note{padding:11px 14px;border-left:3px solid var(--amber);background:rgba(255,209,123,.07);color:#eadcc0;font-size:clamp(10px,.96vw,15px);line-height:1.4}
+    .flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+    .flow .panel{position:relative;min-height:142px}
+    .flow .panel:not(:last-child):after{content:"→";position:absolute;right:-18px;top:42%;z-index:3;color:var(--cyan);font-size:23px;font-weight:700}
+    .flow strong{font-size:clamp(14px,1.25vw,20px)}
+    .tab-card{min-height:132px}.tab-card h3{margin-bottom:7px}
+    .mock{display:grid;grid-template-columns:19% 1fr;border:1px solid #365563;border-radius:14px;overflow:hidden;background:#08151c;min-height:340px}
+    .mock aside{border-right:1px solid var(--line);padding:18px 13px;background:#0c1b25;color:var(--soft);font:700 clamp(9px,.8vw,13px)/2 var(--mono)}
+    .mock aside b{color:var(--cyan);display:block;margin-bottom:20px}
+    .mock main{padding:17px 20px;min-width:0}
+    .mock-title{font-size:clamp(18px,2vw,32px);font-weight:800;letter-spacing:-.04em;margin:2px 0 16px}
+    .mock-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:15px}
+    .mock-tabs span{padding:7px 9px;border:1px solid var(--line);border-radius:7px;color:var(--soft);font:700 clamp(8px,.68vw,11px)/1 var(--mono)}
+    .mock-tabs span:first-child{color:#04151b;background:var(--cyan);border-color:var(--cyan)}
+    .mock-body{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .mini-card{padding:12px;border:1px solid var(--line);border-radius:7px;background:#10232c}
+    .mini-card small{display:block;color:var(--soft);font:700 clamp(8px,.7vw,10px)/1.3 var(--mono)}
+    .mini-card strong{display:block;font-size:clamp(16px,1.65vw,26px);margin-top:6px}
+    .mock-plot{height:100px;margin-top:12px;border:1px solid #2c5360;border-radius:8px;background:
+      radial-gradient(circle at 30% 40%,rgba(92,229,239,.7) 0 1px,transparent 2px),
+      radial-gradient(circle at 70% 60%,rgba(92,229,239,.55) 0 1px,transparent 2px),
+      repeating-radial-gradient(ellipse at 52% 62%,transparent 0 15px,rgba(92,229,239,.12) 16px 17px),#071218;background-size:21px 17px,29px 25px,auto,auto}
+    .split{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:stretch}
+    .split .panel{min-height:185px}
+    .figure{border:1px solid var(--line);border-radius:12px;background:#091a23;padding:18px;display:grid;place-items:center;min-height:170px}
+    .figure svg{max-width:100%;max-height:100%}
+    .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+    .step{padding:16px;border-top:3px solid var(--cyan);background:#10232d;border-radius:3px 3px 10px 10px}
+    .step em{display:block;font-style:normal;color:var(--cyan);font:700 12px var(--mono);margin-bottom:12px}
+    .step strong{display:block;font-size:clamp(14px,1.2vw,19px);margin-bottom:7px}
+    .step p{color:var(--muted);font-size:clamp(10px,.9vw,14px);line-height:1.4}
+    .notes{display:none;position:absolute;left:5.7%;right:5.7%;bottom:12%;max-height:33%;overflow:auto;padding:15px 19px;border:1px solid #42616d;border-radius:10px;background:rgba(3,10,14,.97);box-shadow:0 20px 50px #000;color:#e9f4f3;font-size:clamp(12px,1.1vw,18px);line-height:1.45;z-index:20}
+    body.show-notes .slide.active .notes{display:block}
+    .progress{position:fixed;z-index:50;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--cyan),var(--mint));transition:width .25s}
+    .controls{position:fixed;z-index:60;right:18px;bottom:16px;display:flex;align-items:center;gap:7px}
+    .controls button,.qa-close{border:1px solid #3a5965;border-radius:8px;background:#0d202a;color:var(--text);cursor:pointer;padding:8px 11px}
+    .controls button:hover,.qa-close:hover{border-color:var(--cyan);color:var(--cyan)}
+    .counter{font:700 11px var(--mono);color:var(--soft);min-width:45px;text-align:center}
+    .hint{position:fixed;z-index:60;left:18px;bottom:17px;color:#77949c;font:700 10px var(--mono)}
+    .qa-backdrop{display:none;position:fixed;inset:0;z-index:100;background:rgba(2,7,11,.88);padding:3vh 4vw}
+    body.show-qa .qa-backdrop{display:block}
+    .qa-sheet{width:min(1250px,100%);height:100%;margin:auto;border:1px solid #42606b;border-radius:15px;background:#0b1922;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 25px 90px #000}
+    .qa-head{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:17px 23px;border-bottom:1px solid var(--line)}
+    .qa-head h2{font-size:clamp(20px,2.5vw,38px)}
+    .qa-head p{color:var(--soft);font-size:13px;margin-top:5px}
+    .qa-search{width:calc(100% - 46px);margin:16px 23px;padding:12px 14px;border:1px solid #3b5965;border-radius:8px;background:#08131b;color:var(--text);font:15px var(--font)}
+    .qa-list{overflow:auto;padding:0 23px 22px;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+    details{border:1px solid var(--line);border-radius:8px;background:#10232e;padding:13px 15px;align-self:start}
+    summary{cursor:pointer;font-weight:700;line-height:1.36}
+    details p{color:var(--muted);line-height:1.52;font-size:14px;margin-top:10px}
+    .qa-empty{grid-column:1/-1;color:var(--muted);padding:25px}
+    body.overview{overflow:auto}
+    .overview .deck{position:relative;width:100%;height:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:14px;overflow:visible}
+    .overview .slide{position:relative;opacity:1;visibility:visible;transform:none;aspect-ratio:16/9;height:auto;padding:5%;cursor:pointer}
+    .overview .slide .content{transform:scale(.68);transform-origin:center}
+    .overview .controls,.overview .hint,.overview .progress,.overview .notes{display:none!important}
+    @media(max-width:760px){.slide{padding:5%}.flow{grid-template-columns:repeat(3,1fr)}.flow .panel:not(:last-child):after{display:none}.grid4{grid-template-columns:repeat(2,1fr)}.mock{min-height:260px}.mock aside{display:none}.mock{grid-template-columns:1fr}.qa-list{grid-template-columns:1fr}.hint{display:none}}
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+    @media print{html,body{height:auto;overflow:visible;background:white}.deck{position:static;width:100%;height:auto;box-shadow:none}.slide{position:relative;visibility:visible;opacity:1;transform:none;width:100%;height:56.25vw;page-break-after:always}.controls,.hint,.progress,.qa-backdrop{display:none!important}}
+  </style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<main class="deck" aria-label="Slide thuyết trình web app M43">
+  <section class="slide active" data-title="Mở đầu">
+    <div class="top"><div class="eyebrow">M43 · Web app walkthrough</div><div class="meta">01 / 13</div></div>
+    <div class="content">
+      <h1>nuScenes-mini<br><span class="cyan">→ CVAT 3D</span></h1>
+      <p class="lead">Web app biến dữ liệu LiDAR và camera thành bài thực hành gán nhãn 3D có bộ đáp án, QA và chấm bài.</p>
+      <div class="chips"><span class="chip live">Demo đang chạy trên VPS</span><span class="chip">Student + Teacher</span><span class="chip">Tracking &amp; 3D</span></div>
+      <p class="small">Mở demo: <a href="http://136.71.91.13/" target="_blank" rel="noreferrer" class="cyan">http://136.71.91.13/</a></p>
+    </div>
+    <div class="bottom"><span>NHÓM 5 · ĐỀ M43</span><span>← → chuyển slide · N lời nói · Q hỏi đáp</span></div>
+    <aside class="notes">Em xin giới thiệu web app của đề án M43. Ứng dụng nhận nuScenes-mini, tạo bộ bài Student và Teacher để làm trên CVAT, sau đó hỗ trợ kiểm tra và chấm cuboid 3D. Trong phần trình bày em sẽ đi theo đúng thao tác của người dùng.</aside>
+  </section>
+
+  <section class="slide" data-title="Bài toán">
+    <div class="top"><div class="eyebrow">01 · Bài toán</div><div class="meta">02 / 13</div></div>
+    <div class="content">
+      <h2>Đổi định dạng <span class="coral">chưa đủ.</span></h2>
+      <p class="lead">nuScenes lưu point cloud, sáu camera, pose và nhãn ở nhiều file và nhiều hệ tọa độ. Một bài học CVAT cần dữ liệu, đáp án và cách kiểm tra nhất quán.</p>
+      <div class="grid3">
+        <div class="panel"><b>Hình học</b><h3>Box phải trùng vật thể</h3><p>Đổi Global → Ego → LIDAR_TOP, giữ kích thước, hướng và đơn vị.</p></div>
+        <div class="panel"><b>Giảng dạy</b><h3>Không lộ đáp án</h3><p>Student Pack chỉ có point cloud và camera; Teacher Pack giữ ground truth.</p></div>
+        <div class="panel"><b>Đo lường</b><h3>Cần chứng cứ</h3><p>Validator, QA và scorer báo import, độ trung thực và số cuboid còn thiếu.</p></div>
+      </div>
+    </div>
+    <div class="bottom"><span>M43 / VÌ SAO CẦN WEB APP</span><span>Input → bài học có thể kiểm tra</span></div>
+    <aside class="notes">Nếu chỉ chép file từ nuScenes sang CVAT, cuboid có thể lệch hệ trục, camera không gắn đúng frame và Student có thể nhìn thấy ground truth. Web app gom các bước chuẩn hóa, đóng gói và kiểm định vào một workflow.</aside>
+  </section>
+
+  <section class="slide" data-title="Pipeline">
+    <div class="top"><div class="eyebrow">02 · Kiến trúc</div><div class="meta">03 / 13</div></div>
+    <div class="content">
+      <h2>Một pipeline, <span class="cyan">hai đầu ra.</span></h2>
+      <div class="flow">
+        <div class="panel"><b>01</b><strong>nuScenes-mini</strong><p>Metadata, LiDAR, sáu camera, cuboid GT.</p></div>
+        <div class="panel"><b>02</b><strong>Converter</strong><p>Chọn frame, đổi PCD XYZI, biến đổi tọa độ.</p></div>
+        <div class="panel"><b>03</b><strong>Student ZIP</strong><p>PCD, related images, 11 label, không GT.</p></div>
+        <div class="panel"><b>04</b><strong>Teacher Pack</strong><p>Ground truth theo sample token để QA/chấm.</p></div>
+        <div class="panel"><b>05</b><strong>CVAT + Scorer</strong><p>Giao job, export bài nộp, đối chiếu.</p></div>
+      </div>
+      <div class="note">Dữ liệu mini gốc không nằm trong Git. Bản VPS nhận dataset qua SSH; uploader archive lớn được tắt vì máy chỉ có 1 GB RAM.</div>
+    </div>
+    <div class="bottom"><span>M43 / DATA FLOW</span><span>Seed + manifest + checksum</span></div>
+    <aside class="notes">Dữ liệu đi từ nuScenes-mini qua converter. App tạo Student ZIP để đưa vào CVAT và Teacher Pack để giảng viên chấm. Manifest, seed và checksum giúp tái lập và kiểm tra asset. Trên VPS Free Tier, nhóm đã đưa dataset trực tiếp lên ổ máy thay vì upload qua trình duyệt.</aside>
+  </section>
+
+  <section class="slide" data-title="Sáu tab">
+    <div class="top"><div class="eyebrow">03 · Giao diện</div><div class="meta">04 / 13</div></div>
+    <div class="content">
+      <h2>Sáu tab theo <span class="mint">vòng đời bài tập.</span></h2>
+      <div class="grid3">
+        <div class="panel tab-card"><b>01 / Input</b><h3>Converter</h3><p>Chọn dataset, scene, frame, seed; xuất Student/Teacher.</p></div>
+        <div class="panel tab-card"><b>02 / Review</b><h3>3D QA Studio</h3><p>Xem point cloud, cuboid, point support và release gate.</p></div>
+        <div class="panel tab-card"><b>03 / Sequence</b><h3>Tracking Lab</h3><p>Quỹ đạo theo instance_token, phát hiện ID switch.</p></div>
+        <div class="panel tab-card"><b>04 / Comparison</b><h3>GT Compare</h3><p>Chồng nhãn Student với Teacher để thấy đúng, thiếu, dư.</p></div>
+        <div class="panel tab-card"><b>05 / Evaluation</b><h3>Chấm bài</h3><p>Đếm cuboid và tính precision, recall, sai số hình học.</p></div>
+        <div class="panel tab-card"><b>06 / Integration</b><h3>CVAT Sync</h3><p>Tạo task, 11 label, chia job, tải annotation về.</p></div>
+      </div>
+    </div>
+    <div class="bottom"><span>M43 / WEB APP MAP</span><span>Không có menu báo cáo trong app</span></div>
+    <aside class="notes">Giao diện giữ sáu công cụ thao tác dữ liệu. Hồ sơ hướng dẫn, báo cáo và slide nằm riêng trong repo. Khi demo, em đi từ Converter, QA, Tracking đến Chấm bài; CVAT Sync được giải thích bằng luồng API.</aside>
+  </section>
+
+  <section class="slide" data-title="Converter">
+    <div class="top"><div class="eyebrow">04 · Converter</div><div class="meta">05 / 13</div></div>
+    <div class="content">
+      <h2>Chọn dữ liệu, <span class="cyan">tạo bài học.</span></h2>
+      <div class="grid2">
+        <div class="mock" aria-label="Mô phỏng bố cục web app M43">
+          <aside><b>◈ M43 LAB</b>PIPELINE 01<br>PIPELINE 02<br>PIPELINE 03<br>PIPELINE 04</aside>
+          <main>
+            <div class="mock-title">Tạo Teaching Pack</div>
+            <div class="mock-tabs"><span>Converter</span><span>3D QA</span><span>Tracking</span><span>GT Compare</span><span>Chấm bài</span><span>CVAT Sync</span></div>
+            <div class="mock-body"><div class="mini-card"><small>SCENE</small><strong>10</strong></div><div class="mini-card"><small>KEYFRAME</small><strong>404</strong></div><div class="mini-card"><small>GT CUBOID</small><strong>18.538</strong></div></div>
+            <div class="mock-plot" aria-hidden="true"></div>
+          </main>
+        </div>
+        <div class="panel"><b>Thao tác demo</b><ul><li>Chọn metadata <strong>v1.0-mini</strong>.</li><li>Chọn một scene hoặc lấy mẫu toàn bộ.</li><li>Đặt số frame nhỏ, seed 43 và số job.</li><li>Bấm <strong>Khởi tạo Teaching Pack</strong>.</li><li>Tải Student ZIP, Teacher ZIP, labels và báo cáo.</li></ul><p style="margin-top:16px">Trên VM 1 GB, hãy demo 1–5 frame. Tránh bấm mặc định 80 frame trong lúc thuyết trình.</p></div>
+      </div>
+    </div>
+    <div class="bottom"><span>M43 / DEMO 1</span><span>Đầu vào thật đã gắn sẵn trên VPS</span></div>
+    <aside class="notes">Màn hình Converter trên VPS đã nhận nuScenes-mini thật. Em chọn v1.0-mini, đặt một frame và một job để tránh quá tải máy Free Tier. Mỗi lần chạy tạo run riêng trong artifacts/web_runs cùng Student ZIP, Teacher ZIP, labels, assignments và conversion report.</aside>
+  </section>
+
+  <section class="slide" data-title="Student và Teacher">
+    <div class="top"><div class="eyebrow">05 · Tách đầu ra</div><div class="meta">06 / 13</div></div>
+    <div class="content">
+      <h2>Student thấy dữ liệu.<br><span class="mint">Teacher giữ đáp án.</span></h2>
+      <div class="split">
+        <div class="panel"><b>Student ZIP · giao cho người học</b><h3>Point cloud + 6 camera</h3><ul><li>PCD binary XYZI cho CVAT 3D.</li><li>Related images và thông tin frame.</li><li>11 lớp cuboid, phân công job.</li><li><strong>Không có ground truth.</strong></li></ul></div>
+        <div class="panel"><b>Teacher Pack · dành cho giảng viên</b><h3>Cuboid chuẩn + kiểm tra</h3><ul><li>Nhãn JSON theo sample_token.</li><li>Class, center, size, quaternion, yaw.</li><li>Manifest và báo cáo kiểm định.</li><li>Dùng để QA, so sánh và chấm bài.</li></ul></div>
+      </div>
+      <div class="note">Không tải Teacher Pack vào task Student trên CVAT. Tách artifact là điều kiện để bài tập không lộ đáp án.</div>
+    </div>
+    <div class="bottom"><span>M43 / TEACHING PACK</span><span>Student ≠ Teacher</span></div>
+    <aside class="notes">Giảng viên hỏi vì sao hai gói: Student cần dữ liệu để tự gán nhãn, còn Teacher giữ ground truth để đánh giá độc lập. Student ZIP không chứa teacher labels. Sáu camera cung cấp ngữ cảnh giúp phân loại, nhưng cuboid được vẽ trong workspace LiDAR 3D.</aside>
+  </section>
+
+  <section class="slide" data-title="QA 3D">
+    <div class="top"><div class="eyebrow">06 · 3D Quality Assurance</div><div class="meta">07 / 13</div></div>
+    <div class="content">
+      <h2>QA trước khi <span class="amber">phát hành.</span></h2>
+      <div class="grid2">
+        <div class="figure"><svg viewBox="0 0 600 260" role="img" aria-label="Minh họa point cloud và ba cuboid"><defs><pattern id="p" width="24" height="19" patternUnits="userSpaceOnUse"><circle cx="3" cy="9" r="1.8" fill="#3b9eb0"/><circle cx="16" cy="4" r="1" fill="#51c7d8"/></pattern></defs><rect width="600" height="260" fill="url(#p)" opacity=".7"/><g fill="none" stroke="#79e9b6" stroke-width="3"><path d="M67 169 L198 140 L240 164 L109 195 Z M67 169 L67 117 L198 88 L198 140 M198 88 L240 112 L240 164 M67 117 L109 143 L240 112 M109 143 L109 195"/><path d="M322 118 L418 104 L452 120 L355 136 Z M322 118 L322 75 L418 61 L418 104 M418 61 L452 77 L452 120 M322 75 L355 91 L452 77 M355 91 L355 136"/></g><path d="M0 218 L600 148" stroke="#447080" opacity=".7"/><text x="20" y="236" fill="#a8efae" font-family="monospace" font-size="14">X RIGHT · Y FRONT · Z UP</text></svg></div>
+        <div class="panel"><b>Người review nhìn gì?</b><ul><li>Box có ôm đúng cụm điểm không?</li><li>Point support có quá thấp không?</li><li>Center, size, yaw, quaternion có bất thường không?</li><li>Camera có cùng frame và đúng ngữ cảnh không?</li><li>Release Gate đã được duyệt thủ công chưa?</li></ul><p style="margin-top:15px">Viewer dùng Canvas 3D tương thích; hình mô phỏng CVAT, không phải giao diện CVAT thật.</p></div>
+      </div>
+    </div>
+    <div class="bottom"><span>M43 / DEMO 2</span><span>QA tự động + review trực quan</span></div>
+    <aside class="notes">Em mở 3D QA Studio, chọn frame, xoay/zoom point cloud và chỉ vào một cuboid. App tính point support, phát hiện lỗi hình học và xếp cần xem. Chỉ số cấu trúc đạt không thay thế việc kiểm tra cuboid bằng mắt. Viewer là công cụ nội bộ mô phỏng cách làm việc 3D, còn CVAT là nơi annotator thao tác thật.</aside>
+  </section>
+
+  <section class="slide" data-title="Tracking">
+    <div class="top"><div class="eyebrow">07 · Tracking &amp; smart frame</div><div class="meta">08 / 13</div></div>
+    <div class="content">
+      <h2>Không chỉ 3D.<br><span class="cyan">Còn theo thời gian.</span></h2>
+      <div class="grid2">
+        <div class="panel"><b>Tracking Lab</b><h3>instance_token → quỹ đạo</h3><p>Liên kết cùng vật thể qua nhiều keyframe, tính quãng đường/vận tốc và so submission để phát hiện đổi track_id bất thường.</p><div class="figure" style="min-height:140px;margin-top:14px"><svg viewBox="0 0 440 130" role="img" aria-label="Hai quỹ đạo vật thể"><path d="M15 106 C90 108 112 34 190 54 S310 100 425 26" fill="none" stroke="#5ce5ef" stroke-width="3"/><path d="M15 25 C90 35 139 93 212 75 S320 19 425 87" fill="none" stroke="#a8efae" stroke-width="3"/><g fill="#5ce5ef"><circle cx="15" cy="106" r="5"/><circle cx="190" cy="54" r="5"/><circle cx="425" cy="26" r="5"/></g><g fill="#a8efae"><circle cx="15" cy="25" r="5"/><circle cx="212" cy="75" r="5"/><circle cx="425" cy="87" r="5"/></g></svg></div></div>
+        <div class="panel"><b>Smart Frame Curriculum</b><h3>Dễ · Trung bình · Khó</h3><p>Ưu tiên frame theo số đối tượng, số lớp, mức che khuất, khoảng cách và mật độ điểm LiDAR. Chọn theo độ khó để bài học có mục tiêu, thay vì chỉ lấy ngẫu nhiên.</p><div class="chips" style="margin-top:24px"><span class="chip">Dễ: cụm điểm rõ</span><span class="chip">Khó: che khuất</span></div></div>
+      </div>
+    </div>
+    <div class="bottom"><span>M43 / DEMO 3</span><span>Tracking dùng metadata có sẵn</span></div>
+    <aside class="notes">Đề tài thuộc chủ đề Tracking và 3D. Tracking Lab không huấn luyện mô hình; nó dùng instance_token của nuScenes để nối các box cùng vật thể theo thời gian. Smart Frame chọn frame theo độ khó để giảng viên giao bài có phân tầng.</aside>
+  </section>
+
+  <section class="slide" data-title="Chấm bài">
+    <div class="top"><div class="eyebrow">08 · Scoring</div><div class="meta">09 / 13</div></div>
+    <div class="content">
+      <h2>Báo trước: <span class="amber">thiếu bao nhiêu box?</span></h2>
+      <div class="grid4">
+        <div class="panel"><b>GT</b><div class="metric">123</div><p>Cuboid chuẩn trong run 10 frame.</p></div>
+        <div class="panel"><b>Đã vẽ</b><div class="metric">N</div><p>Tổng cuboid trong bài nộp.</p></div>
+        <div class="panel"><b>Còn thiếu</b><div class="metric amber">FN</div><p>GT chưa được ghép đúng.</p></div>
+        <div class="panel"><b>Dư / sai</b><div class="metric coral">FP</div><p>Box dư hoặc sai lớp.</p></div>
+      </div>
+      <p class="lead">Scorer ghép box cùng lớp trong ngưỡng khoảng cách tâm, mỗi box chỉ ghép một lần; tiếp theo tính precision, recall và sai số tâm, kích thước, yaw.</p>
+      <div class="note">Sai lớp được tính là một FP và một FN. Chưa dùng 3D IoU; reviewer vẫn cần xem trực quan.</div>
+    </div>
+    <div class="bottom"><span>M43 / DEMO 4</span><span>Giải thích được từng lỗi, không chỉ một điểm số</span></div>
+    <aside class="notes">Khi giáo viên hỏi cách chấm, em nói: hệ thống so các cuboid cùng class theo khoảng cách tâm với ngưỡng mặc định 2 mét; ghép một-một. Nó báo tổng GT, đã vẽ, đúng, thiếu, dư/sai rồi mới tính precision, recall và sai số. Đây là baseline cho bài học, chưa phải thước đo 3D IoU đầy đủ.</aside>
+  </section>
+
+  <section class="slide" data-title="CVAT API">
+    <div class="top"><div class="eyebrow">09 · CVAT Sync</div><div class="meta">10 / 13</div></div>
+    <div class="content">
+      <h2>Nối từ web app <span class="mint">sang CVAT.</span></h2>
+      <div class="steps">
+        <div class="step"><em>01</em><strong>Tạo project</strong><p>Thiết lập 11 lớp gán nhãn 3D.</p></div>
+        <div class="step"><em>02</em><strong>Tạo task</strong><p>Upload Student ZIP gồm PCD và related images.</p></div>
+        <div class="step"><em>03</em><strong>Chia job</strong><p>Phân đoạn gần năm job cho nhóm.</p></div>
+        <div class="step"><em>04</em><strong>Chấm vòng về</strong><p>Export annotation, ánh xạ sample token và chạy scorer.</p></div>
+      </div>
+      <div class="note">Bản demo công khai hiện chỉ dùng HTTP. Không nhập CVAT token trên link này; hãy dùng CVAT Sync trong môi trường HTTPS hoặc local đáng tin cậy.</div>
+    </div>
+    <div class="bottom"><span>M43 / API INTEGRATION</span><span>Đây là chức năng của app, chưa phải bằng chứng pilot đã hoàn tất</span></div>
+    <aside class="notes">Tab CVAT Sync dùng API/SDK để tạo project, task, 11 label, upload Student ZIP, chia job và tải kết quả về. Em không nhập token trên demo HTTP vì đường truyền chưa mã hóa. Khi thuyết trình có thể mô tả hoặc chạy trên local/HTTPS. Năm job là chức năng chia việc; pilot năm thành viên đang cần hoàn tất để có số liệu thực nghiệm.</aside>
+  </section>
+
+  <section class="slide" data-title="Triển khai VPS">
+    <div class="top"><div class="eyebrow">10 · Deployment</div><div class="meta">11 / 13</div></div>
+    <div class="content">
+      <h2>Demo online <span class="cyan">trên Google Cloud.</span></h2>
+      <div class="grid3">
+        <div class="panel"><b>Máy chủ</b><div class="metric">e2-micro</div><p>Ubuntu 24.04 · RAM khoảng 1 GB · ổ standard 30 GB.</p></div>
+        <div class="panel"><b>Dữ liệu thật</b><div class="metric">5,1 GB</div><p>nuScenes-mini đã giải nén trực tiếp trên VM, không lưu trong Git.</p></div>
+        <div class="panel"><b>Ứng dụng</b><div class="metric">6 tab</div><p>Streamlit + Nginx; app chỉ lắng nghe 127.0.0.1:8501.</p></div>
+      </div>
+      <div class="note">Giới hạn: uploader archive nhiều GB tắt ở chế độ Free Tier; chỉ convert vài frame/lần. HTTP công khai dùng để xem demo, không truyền credential.</div>
+      <p class="small">Địa chỉ: <a href="http://136.71.91.13/" target="_blank" rel="noreferrer" class="cyan">http://136.71.91.13/</a> · Mã nguồn ở repo nhóm A-056 / folder M43.</p>
+    </div>
+    <div class="bottom"><span>M43 / CLOUD DEMO</span><span>Đưa data lên bằng SSH, kiểm tra SHA-256</span></div>
+    <aside class="notes">Nhóm triển khai trên Google Cloud e2-micro theo cấu hình tiết kiệm. Dataset mini được truyền lên qua SSH và đối chiếu SHA-256. Web app nhận đúng 10 scene, 404 keyframe và 18.538 annotation. VM có 1 GB RAM nên demo ít frame. HTTP chưa mã hóa, vì vậy em không thao tác với CVAT token trên bản công khai.</aside>
+  </section>
+
+  <section class="slide" data-title="Số liệu">
+    <div class="top"><div class="eyebrow">11 · Kết quả có kiểm chứng</div><div class="meta">12 / 13</div></div>
+    <div class="content">
+      <h2>Ba mức bằng chứng, <span class="mint">không đánh đồng.</span></h2>
+      <div class="grid3">
+        <div class="panel"><b>Dataset trên VPS</b><div class="metric">404</div><p>Keyframe · 10 scene · 404 LiDAR · 18.538 annotation GT được quét từ mini.</p></div>
+        <div class="panel"><b>Run kiểm chứng</b><div class="metric">10</div><p>Frame · 60 ảnh camera · 123 cuboid · 346.976 điểm LiDAR. Validator nội bộ đạt Import success và GT fidelity cấu trúc 100%.</p></div>
+        <div class="panel"><b>Smoke test VPS</b><div class="metric">1</div><p>Frame thật đã convert thành Student ZIP; validator báo đạt.</p></div>
+      </div>
+      <div class="note">Các tỷ lệ 100% ở đây là kiểm tra asset/schema của run 10 frame; chưa phải điểm chất lượng annotation từ pilot năm người hoặc xác nhận mọi task trên CVAT.</div>
+    </div>
+    <div class="bottom"><span>M43 / EVIDENCE</span><span>Trainval không nằm trong báo cáo chấm</span></div>
+    <aside class="notes">Khi giáo viên hỏi số liệu, em tách ba mức. Một là inventory bộ mini trên VPS. Hai là run kiểm chứng 10 frame trong báo cáo dự án: 123 box và 60 ảnh. Ba là smoke test một frame trên chính VPS. Import success 100% nói asset/manifest đạt validator; GT fidelity 100% nói schema và biến đổi hình học đạt kiểm tra. Không nên nói đây là độ chính xác gán nhãn của sinh viên.</aside>
+  </section>
+
+  <section class="slide" data-title="Kết thúc và hỏi đáp">
+    <div class="top"><div class="eyebrow">12 · Demo &amp; Q&amp;A</div><div class="meta">13 / 13</div></div>
+    <div class="content">
+      <h2>Chốt bằng <span class="cyan">bốn thao tác.</span></h2>
+      <div class="steps">
+        <div class="step"><em>DEMO 1</em><strong>Converter</strong><p>Chọn mini và tạo pack từ một frame.</p></div>
+        <div class="step"><em>DEMO 2</em><strong>3D QA</strong><p>Xem point cloud, box, sáu camera.</p></div>
+        <div class="step"><em>DEMO 3</em><strong>Tracking</strong><p>Xem quỹ đạo và độ khó frame.</p></div>
+        <div class="step"><em>DEMO 4</em><strong>Scorer</strong><p>Giải thích GT, đúng, thiếu và dư.</p></div>
+      </div>
+      <p class="lead">Câu hỏi của thầy cô: nhấn <span class="cyan">Q</span> để mở ngay 15 câu trả lời, có ô tìm kiếm.</p>
+      <div class="chips"><span class="chip">N: lời nói từng slide</span><span class="chip">Q: ngân hàng hỏi đáp</span><span class="chip">F: toàn màn hình</span><span class="chip">O: tổng quan</span></div>
+    </div>
+    <div class="bottom"><span>M43 / THANK YOU</span><span>Ready for live demo</span></div>
+    <aside class="notes">Em kết luận: web app hiện đã dùng dữ liệu nuScenes-mini thật trên VPS, tạo được Teaching Pack và có các công cụ QA, Tracking, chấm bài. Bước tiếp theo là pilot năm job có người gán nhãn và review chéo để có số liệu thực nghiệm. Sau đó em nhấn Q để trả lời câu hỏi của thầy cô.</aside>
+  </section>
+</main>
+
+<div class="controls" aria-label="Điều khiển slide">
+  <button id="prev" type="button" aria-label="Slide trước">←</button>
+  <span class="counter" id="counter">1/13</span>
+  <button id="next" type="button" aria-label="Slide sau">→</button>
+  <button id="notesBtn" type="button" title="Lời nói (N)">N</button>
+  <button id="qaBtn" type="button" title="Hỏi đáp (Q)">Q&amp;A</button>
+</div>
+<div class="hint">← → / SPACE · N NOTES · Q Q&amp;A · F FULLSCREEN · O OVERVIEW</div>
+<div class="qa-backdrop" id="qaBackdrop" role="dialog" aria-modal="true" aria-label="Câu hỏi giáo viên có thể hỏi">
+  <div class="qa-sheet">
+    <div class="qa-head"><div><h2>Giáo viên hỏi — trả lời ngắn</h2><p>Chọn câu hỏi hoặc gõ từ khóa. Nhấn Esc hoặc Q để quay lại slide.</p></div><button type="button" class="qa-close" id="qaClose">Đóng ×</button></div>
+    <input id="qaSearch" class="qa-search" type="search" placeholder="Tìm: ground truth, CVAT, camera, GT fidelity, VPS..." aria-label="Tìm câu hỏi">
+    <div class="qa-list" id="qaList"></div>
+  </div>
+</div>
+<script>
+(function(){
+  "use strict";
+  const slides=Array.from(document.querySelectorAll(".slide"));
+  const progress=document.getElementById("progress");
+  const counter=document.getElementById("counter");
+  const qaList=document.getElementById("qaList");
+  const qaSearch=document.getElementById("qaSearch");
+  let current=0;
+  let overview=false;
+  function show(index){
+    current=Math.max(0,Math.min(slides.length-1,index));
+    slides.forEach(function(slide,i){slide.classList.toggle("active",i===current)});
+    counter.textContent=(current+1)+"/"+slides.length;
+    progress.style.width=((current+1)/slides.length*100)+"%";
+    document.title="M43 Web App · "+slides[current].dataset.title;
+  }
+  function toggleQA(force){
+    const open=typeof force==="boolean"?force:!document.body.classList.contains("show-qa");
+    document.body.classList.toggle("show-qa",open);
+    if(open){qaSearch.focus()}else{qaSearch.value="";renderQA("")}
+  }
+  const qa=[
+    ["Web app giải quyết vấn đề gì?","App chuyển nuScenes-mini thành bộ bài CVAT 3D có Student Pack, Teacher Pack, QA và chấm bài. Nó giảm thao tác nối metadata, đổi hệ tọa độ, đóng gói camera và kiểm định thủ công."],
+    ["Student Pack khác Teacher Pack thế nào?","Student có point cloud, ảnh camera và cấu hình nhãn để người học tự vẽ cuboid. Teacher giữ ground truth theo sample_token và chỉ dùng cho giảng viên, QA, bộ chấm. Student ZIP không chứa nhãn chuẩn."],
+    ["Vì sao phải đổi hệ tọa độ?","Cuboid nuScenes được mô tả trong hệ Global; point cloud của frame nằm trong LIDAR_TOP. App biến đổi Global → Ego → LIDAR_TOP cho tâm và hướng hộp, giữ kích thước theo mét. Nếu bỏ bước này, hộp sẽ lệch point cloud."],
+    ["11 nhãn CVAT từ đâu?","Bộ bài dùng 10 lớp detection chính của nuScenes và một lớp other cho trường hợp ngoài 10 lớp đó. Label map được lưu cùng gói xuất để task CVAT dùng nhất quán."],
+    ["Sáu camera hiện ở đâu trong CVAT?","PCD là dữ liệu chính để thao tác cuboid 3D. Sáu ảnh camera được ghép theo frame dưới dạng related images; chúng cung cấp ngữ cảnh phân loại và kiểm tra nhưng không thay thế không gian LiDAR 3D."],
+    ["Viewer 3D có phải CVAT thật không?","Không. 3D QA Studio là viewer Canvas nội bộ lấy cảm hứng từ thao tác CVAT để duyệt point cloud và cuboid trước khi phát hành. Việc gán nhãn thật và chia job diễn ra trong task CVAT."],
+    ["Import success 100% nghĩa là gì?","Trong run kiểm chứng 10 frame, validator nội bộ xác nhận asset, manifest và checksum đầy đủ. Con số đó không tự chứng minh mọi task đã import thực tế vào CVAT; bước pilot cần kiểm tra task và camera trực tiếp."],
+    ["GT fidelity 100% có nghĩa nhãn hoàn hảo?","Không. Chỉ số này kiểm tra cuboid qua schema, số hữu hạn, kích thước, quaternion và biến đổi tọa độ trong run kiểm chứng. Box vẫn cần QA trực quan và so với annotation do người học nộp."],
+    ["Bộ chấm xác định thiếu và dư ra sao?","Scorer ghép từng box Student với một box Teacher cùng lớp trong ngưỡng khoảng cách tâm mặc định 2 m; mỗi box chỉ ghép một lần. GT chưa ghép là thiếu, box Student chưa ghép là dư; sai lớp tạo một FP và một FN."],
+    ["Vì sao chưa dùng 3D IoU?","Đây là baseline giảng dạy có thể giải thích dễ: class, khoảng cách tâm và sai số kích thước/yaw. 3D IoU là hướng mở rộng sau khi hoàn tất pilot và chuẩn hóa các trường hợp che khuất."],
+    ["Tracking dùng mô hình AI nào?","Tính năng hiện không huấn luyện mô hình. Nó dùng instance_token có sẵn trong nuScenes để nối cùng vật thể qua keyframe, vẽ quỹ đạo và đối chiếu track_id trong bài nộp để tìm ID switch."],
+    ["Smart Frame chọn Dễ, Trung bình, Khó bằng gì?","App xếp độ khó theo số vật thể, số lớp, che khuất, khoảng cách và mật độ/point support của LiDAR. Mục tiêu là giao bài phân tầng; vẫn có chế độ ngẫu nhiên hoặc liên tiếp để so sánh."],
+    ["Tại sao không upload file mini qua web VPS?","Gói mini nén gần 3,9 GB, trong khi VM e2-micro chỉ có khoảng 1 GB RAM; Streamlit giữ upload trong bộ nhớ và có thể hết RAM. Nhóm truyền qua SSH, giải nén trên ổ rồi app quét metadata. Upload browser lớn vẫn bị tắt ở Free Tier."],
+    ["Có thể nhập CVAT token trên demo online không?","Không nên. Bản demo công khai hiện dùng HTTP chưa mã hóa. CVAT Sync chỉ nên dùng trên local hoặc khi đã cấu hình domain HTTPS; token không được ghi vào file hay session state của app."],
+    ["Điều gì đã làm thật, điều gì còn thiếu?","Đã có web app, nuScenes-mini thật trên VPS, 10 scene/404 keyframe/18.538 annotation, run kiểm chứng 10 frame và smoke test convert một frame trên VM. Pilot năm job với bài nộp và review chéo của thành viên chưa hoàn tất; vì vậy chưa có GT fidelity thực nghiệm của người học."]
+  ];
+  function renderQA(query){
+    const needle=query.trim().toLocaleLowerCase("vi");
+    qaList.replaceChildren();
+    let count=0;
+    qa.forEach(function(item,i){
+      if(needle && !(item[0]+" "+item[1]).toLocaleLowerCase("vi").includes(needle)){return}
+      count++;
+      const details=document.createElement("details");
+      const summary=document.createElement("summary");
+      summary.textContent=String(i+1).padStart(2,"0")+" · "+item[0];
+      const answer=document.createElement("p");
+      answer.textContent=item[1];
+      details.append(summary,answer);
+      qaList.append(details);
+    });
+    if(count===0){const empty=document.createElement("div");empty.className="qa-empty";empty.textContent="Không tìm thấy câu hỏi. Thử từ khóa khác.";qaList.append(empty)}
+  }
+  document.getElementById("prev").addEventListener("click",function(){show(current-1)});
+  document.getElementById("next").addEventListener("click",function(){show(current+1)});
+  document.getElementById("notesBtn").addEventListener("click",function(){document.body.classList.toggle("show-notes")});
+  document.getElementById("qaBtn").addEventListener("click",function(){toggleQA()});
+  document.getElementById("qaClose").addEventListener("click",function(){toggleQA(false)});
+  document.getElementById("qaBackdrop").addEventListener("click",function(e){if(e.target===this){toggleQA(false)}});
+  qaSearch.addEventListener("input",function(){renderQA(this.value)});
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape"){if(document.body.classList.contains("show-qa")){toggleQA(false)}else if(overview){document.body.classList.remove("overview");overview=false}else{document.body.classList.remove("show-notes")}return}
+    if(document.body.classList.contains("show-qa")){return}
+    if(e.key==="ArrowRight"||e.key==="PageDown"||e.key===" "){e.preventDefault();show(current+1)}
+    if(e.key==="ArrowLeft"||e.key==="PageUp"){e.preventDefault();show(current-1)}
+    if(e.key.toLowerCase()==="n"){document.body.classList.toggle("show-notes")}
+    if(e.key.toLowerCase()==="q"){toggleQA(true)}
+    if(e.key.toLowerCase()==="f"){if(!document.fullscreenElement){document.documentElement.requestFullscreen().catch(function(){})}else{document.exitFullscreen().catch(function(){})}}
+    if(e.key.toLowerCase()==="o"){overview=!overview;document.body.classList.toggle("overview",overview)}
+  });
+  slides.forEach(function(slide,i){slide.addEventListener("click",function(){if(overview){overview=false;document.body.classList.remove("overview");show(i)}})});
+  renderQA("");
+  show(0);
+})();
+</script>
+</body>
+</html>
