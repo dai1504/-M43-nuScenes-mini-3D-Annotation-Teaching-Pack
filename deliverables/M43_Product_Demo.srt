@@ -1,0 +1,35 @@
+1
+00:00:00,000 --> 00:00:13,000
+Đây là M43, ứng dụng biến dữ liệu nuScenes thành bộ thực hành gán nhãn ba chiều trên CVAT. Bộ mini trên máy chủ đã sẵn sàng với mười scene và bốn trăm lẻ bốn keyframe.
+
+2
+00:00:15,000 --> 00:00:28,000
+Mình chọn hai frame để demo nhanh. Teaching Pack vừa tạo có tám mươi hai cuboid, chia thành hai job. Tỷ lệ nhập thành công và độ trung thực ground truth đều đạt một trăm phần trăm.
+
+3
+00:00:30,000 --> 00:00:46,000
+Tiếp theo là Quality Assurance Studio. Point cloud và cuboid được hiển thị cùng nhau; hệ thống kiểm tra hình học và số điểm LiDAR nằm trong mỗi hộp.
+
+4
+00:00:48,000 --> 00:01:06,000
+Trên frame đầu, những hộp có ít điểm được đánh dấu cần xem lại. Sáu ảnh camera đồng bộ giúp người kiểm tra đối chiếu vật thể trong cảnh thật.
+
+5
+00:01:08,000 --> 00:01:22,000
+Mình chuyển sang frame thứ hai. Bảng QA cập nhật ngay: mười bảy cuboid, mười ba hộp đạt tự động và bốn hộp cần xem thêm.
+
+6
+00:01:24,000 --> 00:01:40,000
+Tracking Lab nối cùng một vật thể qua nhiều frame bằng instance token. Quỹ đạo và bảng thống kê cho thấy vị trí, quãng đường và số lần đổi ID.
+
+7
+00:01:41,000 --> 00:01:53,000
+Phần chọn frame thông minh xếp bài theo độ khó, dựa trên số vật thể, lớp, che khuất và mật độ LiDAR.
+
+8
+00:01:54,000 --> 00:02:06,000
+GT Compare đối chiếu bài sinh viên với ground truth. Kết quả chỉ rõ hộp ghép đúng, còn thiếu và dư hoặc sai. Khu vực chấm bài nhận file ZIP từ CVAT.
+
+9
+00:02:07,000 --> 00:02:16,000
+Quay lại kết quả chuyển đổi: hai frame, tám mươi hai cuboid và hai chỉ số đều đạt một trăm phần trăm. Cảm ơn thầy cô đã theo dõi.

@@ -168,6 +168,15 @@ Quy trình tạo dữ liệu giả lập năm job nằm trong
 
 ## Public cloud demo
 
+Video thao tác trực tiếp trên bản web app chạy với nuScenes-mini đã nạp trên VM:
+
+- [Xem demo sản phẩm (2 phút 16 giây, thuyết minh tiếng Việt giọng Gia Huy)](deliverables/M43_Product_Demo_GiaHuy.mp4)
+- [Phụ đề tiếng Việt](deliverables/M43_Product_Demo.srt)
+
+Video minh họa chuyển đổi hai frame thành Teaching Pack, kiểm tra 3D QA,
+tracking, chọn frame theo độ khó và đối chiếu Student–Teacher. Màn hình CVAT
+Sync chỉ giới thiệu quy trình; video không tạo task CVAT thật.
+
 Muốn chạy demo trên VM Google Cloud `e2-micro`, xem
 [`docs/GCP_FREE_TIER.md`](docs/GCP_FREE_TIER.md). Installer tại
 [`deploy/gcp-free/install.sh`](deploy/gcp-free/install.sh) bật chế độ demo,
